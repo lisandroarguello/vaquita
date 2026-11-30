@@ -1,0 +1,11 @@
+{
+  "name": "vaquita",
+  "private": true,
+  "type": "module",
+  "description": "Gastos compartidos. Un solo servicio: el backend sirve la API y el frontend construido.",
+  "scripts": {
+    "build:todo": "npm --prefix frontend run build && npm --prefix backend run build",
+    "test:todo": "bash backend/scripts/correr-suite.sh && bash frontend/scripts/correr-tests.sh",
+    "typecheck:todo": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck"
+  }
+}

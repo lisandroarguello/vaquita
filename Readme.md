@@ -476,17 +476,36 @@ pena hacer cumplir con un chequeo automatico.
 
 ### 5.5 Infraestructura y despliegue
 
-> Plantilla oficial 2.4. La Leccion 1 dice que el despliegue es **opcional** y
-> que en la Entrega 1 no se pide. Lo que sigue es el plan, no algo hecho.
+**Un solo servicio.** El `Dockerfile` de la raiz construye el frontend, lo deja
+en `backend/public` y el backend lo sirve: una imagen, un proceso, cero CORS en
+produccion y nada de una variable con la URL del backend que haya que acertar.
+Vive en la raiz y no en `backend/` porque la imagen necesita los dos paquetes, y
+un Dockerfile en `backend/` no puede ver `../frontend`.
 
-Un contenedor para la API, estaticos para el frontend y un PostgreSQL
-administrado. Las imagenes de ingesta van a object storage con borrado
-programado, no al disco de la API.
+**Postgres gestionado aparte** (Neon), no en la misma plataforma que el
+servicio: la base tiene que seguir viva despues de la entrega, porque la
+revision es "en los proximos dias", y el Postgres de prueba de las plataformas
+de aplicaciones vence o se apaga con el credito.
 
-La evidencia de funcionamiento de la Entrega 3 puede ser URL publica, video de
-2-3 minutos o acceso al repo con credenciales de prueba. **Todavia no esta
-decidida cual** — si el despliegue se come tiempo que hace falta para los tests,
-la evidencia sera el video, que es igual de valido segun las reglas.
+**`DATABASE_URL` o las cinco variables sueltas.** `app/infra/conexion_db.ts`
+acepta las dos formas —las plataformas solo dan la URL, el contenedor local da
+las cinco— y si no hay ninguna **falla diciendo cual falta**, en vez de caer a
+`localhost` por omision. Tiene tests unitarios, porque es el pedazo de
+configuracion que solo se ejecuta en el entorno publicado.
+
+**Las migraciones corren como paso previo al despliegue**
+(`node ace migration:run --force`), no en el arranque: con mas de una instancia,
+dos procesos migrarian a la vez. El `--force` es obligatorio porque sin tty la
+confirmacion se cancela sola.
+
+**El CI construye la imagen y la arranca** en cada push. El Dockerfile es el
+unico archivo que no corre nunca en desarrollo, y un deploy que falla al
+construir se descubre siempre en el peor momento. El job verifica tres cosas: que
+la imagen se construya, que `GET /api/v1/health` conteste adentro del
+contenedor, y que `public/index.html` viaje **dentro** de la imagen.
+
+Las imagenes de ingesta van a object storage con borrado programado, no al disco
+de la API.
 
 ### 5.6 Seguridad
 
@@ -1109,6 +1128,26 @@ el formulario**, no sobre los integrantes del grupo: en partes iguales, o cuando
 un renglon queda vacio, esa lista tiene menos gente. Aplanarlo a un cartel al pie
 obligaria a revisar los cinco renglones para encontrar el que falla.
 
+**La pantalla de cierre muestra el plan entero, o no lo muestra** (FE-6). Es la
+pantalla con mas riesgo de la aplicacion, porque lo que dice se copia a una
+transferencia de verdad. Nunca se dibuja una transferencia mientras el resto
+carga, ni un plan que el backend no pudo verificar: el `500` de invariante se
+muestra como aviso y **sin ninguna fila**. Y el numero no va solo: "2
+transferencias en vez de 4" es lo que hace visible para que sirvio el dominio.
+
+**Un pago no se registra dos veces.** El boton de "ya transferi" se bloquea
+mientras el pedido viaja —esa es la primera red— y el `409` del backend se
+muestra con el pago que ya existe y un boton aparte para confirmar que es otro
+distinto. Reintentar solo con `allow_duplicate` seria cobrar dos veces en
+silencio, que es justo lo que el `409` vino a evitar.
+
+**Una transferencia hacia alguien sin alias se muestra igual.** Ocultarla
+esconderia una deuda que existe y el plan dejaria de sumar cero en pantalla; el
+alias es una comodidad, no un requisito para transferir. En su lugar aparece que
+esa persona todavia no cargo donde cobrar — y si quien cobra sos vos, el campo
+para cargarlo ahi mismo, porque el backend no pide ser administrador para el
+alias propio justamente para que esto se pueda resolver donde se nota que falta.
+
 **Tests del frontend:** Vitest con Testing Library sobre jsdom. El veredicto lo
 decide `frontend/scripts/correr-tests.sh` leyendo la salida, con los tres
 resultados del proyecto —pasa, falla y **no pude mirar**—, porque un `vitest
@@ -1116,7 +1155,7 @@ run` que no encuentra archivos que correr tambien puede terminar en 0 y un paso
 de CI que no corre nada se informaria verde.
 
 **Lo que todavia no esta:** Tailwind y shadcn/ui, que esta tabla promete para los
-estilos. Las pantallas de FE-1 a FE-4 son **HTML sin estilar**, a proposito: la
+estilos. Las pantallas de FE-1 a FE-6 son **HTML sin estilar**, a proposito: la
 estructura y los estados estan resueltos y verificados por tests, y el estilo se
 aplica encima cuando haya mas pantallas sobre las que valga la pena definir un
 sistema. Es deuda declarada, no una pieza a medias escondida.
@@ -1188,7 +1227,7 @@ Agrupados por capa. Cada uno es una unidad entregable y verificable.
 | **FE-3** ✅ | Vista de grupo con saldos | Signo legible sin depender solo del color |
 | **FE-4** ✅ | Formulario de gasto con los tres modos | El error de suma se muestra en el campo que corresponde |
 | **FE-5** | Flujo de borrador desde texto o imagen | Los campos de confianza baja requieren confirmacion explicita |
-| **FE-6** | Pantalla de cierre | Cada transferencia con alias copiable y accion de marcar como hecha |
+| **FE-6** ✅ | Pantalla de cierre | Cada transferencia con alias copiable y accion de marcar como hecha |
 | **FE-7** | Responsive de 320 a 1920 px | Sin scroll horizontal en ningun ancho |
 | **FE-8** | Accesibilidad | Contraste AA; navegable por teclado; estados anunciados |
 
@@ -1247,15 +1286,39 @@ cd ../backend && node ace serve
 # http://localhost:3333 sirve la aplicacion, y /api/v1 la API
 ```
 
+### Desplegarlo
+
+La imagen construye las dos mitades y queda con un solo proceso:
+
+```bash
+docker build -t vaquita .
+docker run -p 3333:3333 -e APP_KEY=... -e DATABASE_URL=... vaquita
+```
+
+Sobre una plataforma (Neon para la base, Railway para el servicio) el orden es
+el que importa:
+
+1. La base en Neon, y su `DATABASE_URL` copiada al panel del servicio.
+2. En el servicio: `APP_KEY` generada aparte (`node ace generate:key`, **no** la
+   del `.env.example`), `NODE_ENV=production`, `HOST=0.0.0.0`, `TZ=UTC`,
+   `LOG_LEVEL=info` y `SEED_PASSWORD` con la contrasena que el README publica.
+   El `PORT` lo inyecta la plataforma: no se fija a mano.
+3. El build sale de `railway.json`, que usa el `Dockerfile` de la raiz y corre
+   `node ace migration:run --force` **antes** de arrancar, no en el arranque.
+4. Las credenciales de prueba, una sola vez y a mano:
+   `node ace db:seed --files database/seeders/grupo_de_prueba_seeder.js`. No va
+   en el arranque automatico: es idempotente, pero borra y recrea el grupo, y un
+   reinicio perderia lo que alguien haya cargado probandolo.
+
 Los conjuntos de pruebas:
 
 ```bash
 cd backend
-bash scripts/correr-suite.sh unit        # 160, dominio puro, sin base
+bash scripts/correr-suite.sh unit        # 166, dominio puro, sin base
 bash scripts/correr-suite.sh database    # 49, el esquema contra Postgres
 bash scripts/correr-suite.sh functional  # 103, de la ruta HTTP a la base y de vuelta
 cd ../frontend
-bash scripts/correr-tests.sh             # 20, las pantallas sobre jsdom
+bash scripts/correr-tests.sh             # 119, las pantallas sobre jsdom
 ```
 
 Los envoltorios existen porque el veredicto se lee de la salida y no del codigo

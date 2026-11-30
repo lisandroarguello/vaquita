@@ -22,12 +22,20 @@ export default await Env.create(new URL('../', import.meta.url), {
   |----------------------------------------------------------
   | Variables for configuring database connection
   |----------------------------------------------------------
+  |
+  | Dos formas, y las dos opcionales **a proposito**: el contenedor de
+  | desarrollo y el CI definen las cinco sueltas; Neon, Railway y Render dan
+  | solo `DATABASE_URL`. Si las cinco siguieran siendo obligatorias, el
+  | servicio publicado no pasaria la validacion del entorno y moriria antes de
+  | intentar conectarse. Que no falte ninguna de las dos formas lo decide
+  | `app/infra/conexion_db.ts`, que falla con un mensaje que las nombra.
   */
-  DB_HOST: Env.schema.string({ format: 'host' }),
-  DB_PORT: Env.schema.number(),
-  DB_USER: Env.schema.string(),
+  DATABASE_URL: Env.schema.string.optional(),
+  DB_HOST: Env.schema.string.optional({ format: 'host' }),
+  DB_PORT: Env.schema.number.optional(),
+  DB_USER: Env.schema.string.optional(),
   DB_PASSWORD: Env.schema.string.optional(),
-  DB_DATABASE: Env.schema.string(),
+  DB_DATABASE: Env.schema.string.optional(),
 
   /*
   |----------------------------------------------------------

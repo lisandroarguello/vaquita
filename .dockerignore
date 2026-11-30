@@ -1,0 +1,30 @@
+# Lo que no entra a la imagen.
+#
+# `node_modules` sobre todo: las dependencias se instalan adentro, para la
+# plataforma y la version de Node de la imagen. Copiar las de Windows deja
+# binarios nativos compilados para otro sistema operativo, y el error aparece
+# recien al arrancar.
+node_modules
+**/node_modules
+
+# Los secretos. `.env` tiene la APP_KEY local y la contrasena de la base de
+# desarrollo: en la plataforma las variables las define el panel.
+.env
+**/.env
+**/.env.local
+
+# Lo que se construye adentro.
+backend/build
+backend/public
+frontend/dist
+
+# Lo que no sirve para correr
+.git
+.github
+**/tests
+**/*.spec.ts
+**/*.spec.tsx
+HANDOFF.md
+*.md
+**/.vscode
+**/.idea

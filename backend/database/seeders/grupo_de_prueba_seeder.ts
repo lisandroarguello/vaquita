@@ -27,7 +27,19 @@ import {
  *   curl http://localhost:3333/api/v1/groups/11111111-1111-4111-8111-111111111111/settlement
  */
 export default class extends BaseSeeder {
-  static environment = ['development', 'test']
+  /**
+   * `production` incluido a proposito, y es la unica semilla que lo esta.
+   *
+   * La regla 2 de la evaluacion pide que el README traiga credenciales de
+   * prueba para entrar al MVP desplegado, y estas son esas credenciales. Se
+   * corre **una vez y a mano** (`node ace db:seed --files ...`), no en el
+   * arranque: es idempotente, pero borra y recrea el grupo, y un reinicio
+   * automatico perderia lo que el evaluador haya cargado mientras lo probaba.
+   *
+   * No publica ningun secreto: son seis cuentas generadas, en una base
+   * descartable, con la contrasena que diga `SEED_PASSWORD` en el panel.
+   */
+  static environment = ['development', 'test', 'production']
 
   async run() {
     const GRUPO = '11111111-1111-4111-8111-111111111111'

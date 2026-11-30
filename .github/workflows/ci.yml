@@ -146,3 +146,46 @@ jobs:
       # comando haya salido con exito.
       - name: El bundle quedo donde el backend lo sirve
         run: test -f ../backend/public/index.html && test -d ../backend/public/assets
+
+  # La imagen que se despliega, construida en cada push.
+  #
+  # No es un lujo: el Dockerfile es el unico archivo del proyecto que no corre
+  # nunca en desarrollo, y un deploy que falla al construir se descubre a la
+  # hora de desplegar, que es siempre el peor momento. Esto no prueba que la
+  # aplicacion funcione en la plataforma —para eso hay que desplegarla— pero si
+  # que la imagen se construye y que el servidor arranca adentro.
+  imagen:
+    name: imagen — se construye y arranca
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Construir la imagen
+        run: docker build -t vaquita:ci .
+
+      # Arrancar sin base: lo que se verifica es que el proceso levanta y
+      # escucha. Con `DATABASE_URL` apuntando a un host que no existe, el
+      # servidor arranca igual —Lucid conecta de forma diferida— y `/api/v1/health`
+      # tiene que contestar.
+      - name: El servidor arranca y contesta
+        run: |
+          docker run -d --name vaquita-ci -p 3333:3333 \
+            -e APP_KEY=clave-de-ci-de-32-caracteres-xx \
+            -e DATABASE_URL=postgres://u:p@no-existe.interno:5432/vaquita \
+            -e LOG_LEVEL=info -e TZ=UTC \
+            vaquita:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3333/api/v1/health >/dev/null 2>&1; then
+              echo "RESULTADO: el servidor contesta"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "RESULTADO: el servidor NO contesto en 30 segundos"
+          docker logs vaquita-ci
+          exit 1
+
+      # Que la pagina del frontend este **dentro de la imagen**, que es la mitad
+      # del deploy que el build del frontend no garantiza por si solo.
+      - name: El frontend viaja en la imagen
+        run: docker run --rm --entrypoint sh vaquita:ci -c 'test -f public/index.html && test -d public/assets'
