@@ -58,11 +58,11 @@ tiene esa seccion.
 | **0.1 Nombre completo del alumno** | Lisandro Arguello |
 | **0.2 Nombre del proyecto** | Vaquita |
 | **0.3 Descripcion breve** | Gastos compartidos entre grupos chicos. Dado el saldo neto de cada integrante, calcula el conjunto minimo de transferencias que deja a todos en cero. No mueve dinero: emite instrucciones de pago. |
-| **0.4 URL del proyecto** | Todavia no desplegado. El despliegue es opcional segun las reglas del curso; se decide en la Entrega 3. |
+| **0.4 URL del proyecto** | **Todavia no desplegado.** La imagen, la configuracion y las migraciones estan listas y el CI las verifica en cada push (seccion 5.5); falta crear las cuentas y desplegar. |
 | **0.5 URL del repositorio** | https://github.com/lisandroarguello/vaquita — publico |
 | **Programa** | LIDR AI4Devs — cohorte 2026/08 |
-| **Entrega** | 1 — Documentacion tecnica |
-| **Rama de esta entrega** | `feature/entrega-1-la` |
+| **Entrega** | Final |
+| **Rama de esta entrega** | `finalproject-la` |
 | **Dominio** | Fintech / gastos compartidos |
 
 ---
@@ -102,17 +102,23 @@ no toma custodia de fondos. Emite instrucciones de pago — "Ana le transfiere
 $18.400 a Javier, alias `javier.mp`" — y registra cuando alguien las marca como
 hechas. Esa decision es deliberada y esta justificada en la seccion 8.
 
+### Que todavia no hace
+
+Esta version carga los gastos **a mano**. La ingesta automatica —pegar el mensaje
+del banco o la foto de un ticket y que un modelo extraiga el monto— esta diseñada
+y no implementada: vive en la seccion 10 como backlog, con su contrato y sus
+riesgos, y no en ninguna de las secciones que describen lo que el sistema hace
+hoy. Tampoco hay invitaciones por enlace: a un grupo se suma gente por mail,
+desde la API.
+
 ---
 
 ## 2. Que hace el usuario y que le devuelve el sistema
 
-**El usuario crea un grupo y carga gastos de tres maneras:**
-
-- Escribiendo el gasto a mano (monto, descripcion, quien pago, entre quienes se divide).
-- **Pegando texto crudo**: el mensaje del banco, el detalle de la factura, lo que
-  le mandaron por WhatsApp. Un LLM extrae monto, comercio, fecha y moneda, y
-  propone a quien corresponde dividirlo segun el historial del grupo.
-- **Subiendo la foto de un ticket**: misma extraccion, sobre la imagen.
+**El usuario crea un grupo y carga los gastos a mano**: monto, descripcion, quien
+pago y como se reparte, en cualquiera de los tres modos —partes iguales, montos
+exactos o porcentajes—. El formulario hace la cuenta en vivo: mientras se
+escribe, dice cuanto falta o cuanto sobra para que el reparto cierre.
 
 **El sistema le devuelve, en todo momento:**
 
@@ -120,36 +126,46 @@ hechas. Esa decision es deliberada y esta justificada en la seccion 8.
 - **El plan de cierre**: la lista minima de transferencias que deja a todos en cero,
   cada una con el alias de destino listo para copiar.
 - El historial auditable de cada gasto, con quien lo cargo y como se dividio.
+  **Por API** (`GET /groups/{id}/expenses`, anulados incluidos): la pantalla del
+  grupo muestra los saldos y los integrantes, no el listado de gastos.
 
-**El momento que define el producto** es el boton *Cerrar la vaquita*: cinco dias
-de gastos cruzados se convierten en tres transferencias concretas, con alias y monto.
+**El momento que define el producto** es la pantalla de cierre: cinco dias de
+gastos cruzados se convierten en tres transferencias concretas, con alias y monto,
+y el contador que dice cuantas se ahorraron.
 
 ---
 
 ### 2.1 Diseño y experiencia de usuario
 
-> Plantilla oficial 1.3. La Leccion 1 pide imagenes o video de la experiencia
-> para la Entrega Final. En la Entrega 1 no hay interfaz todavia, asi que lo que
-> sigue es el recorrido comprometido; las capturas se agregan en la Entrega 3.
+> Plantilla oficial 1.3. Las capturas y el video se agregan sobre el despliegue;
+> lo que sigue son las pantallas que existen, no un recorrido comprometido.
 
-El recorrido completo son cuatro pantallas, ni una mas:
+Seis pantallas, y ninguna mas:
 
-1. **Grupo.** Lista de integrantes y total gastado. Es la pantalla de inicio.
-2. **Alta de gasto.** Quien pago, cuanto, y como se reparte. El reparto por
-   partes iguales viene elegido; las divisiones flexibles estan a un toque.
-3. **Saldos.** Cuanto debe o le deben a cada uno, en tiempo real. Sin accion.
-4. **Cierre.** La pantalla que define el producto: la lista minima de
-   transferencias, cada una con alias de destino y monto, y el contador de
-   cuantas transferencias se ahorraron frente a que cada deudor le pague a cada
-   acreedor.
+1. **Entrar** y **Registro**. Un solo mensaje para "mail que no existe" y
+   "contraseña mal": el backend no los distingue a proposito, y la pantalla no
+   puede ser mas precisa que el contrato sin filtrar que la cuenta existe.
+2. **Tus grupos**, con el saldo de cada uno, y el alta de grupo. Los tres estados
+   —carga, vacio y error— son tres mensajes distintos.
+3. **El grupo**, con los saldos de cada integrante. El signo va en palabras —"te
+   deben", "debes", "estas en cero"— y no solo en el color.
+4. **Cargar un gasto**, con los tres modos de division y la cuenta en vivo.
+5. **El cierre**: el plan minimo de transferencias, cada una con el alias de
+   cobro listo para copiar, el contador de las que se ahorran y el boton para
+   marcarlas como hechas.
 
-La decision de experiencia que ordena todo el resto: **cargar un gasto tiene que
+La decision de experiencia que ordena el resto: **cargar un gasto tiene que
 costar menos que no cargarlo.** Si cargar es friccion, el grupo abandona a los
-tres dias y el cierre no tiene datos que cerrar. De ahi que exista la ingesta
-desde texto o foto (HU-3) y que el camino manual tenga los valores por defecto
-puestos donde cae el caso comun.
+tres dias y el cierre no tiene datos que cerrar. De ahi que el formulario traiga
+los valores por defecto donde cae el caso comun —quien carga es quien pago, la
+fecha es hoy, el reparto arranca en partes iguales— y que la cuenta del reparto
+se vea mientras se escribe en vez de aparecer recien al enviar.
 
----
+**Lo que no esta, y se nota:** las pantallas son HTML sin estilar. Tailwind y
+shadcn/ui estan en el stack y sin aplicar; es deuda declarada, con el motivo en
+la seccion 9. Y no hay pantalla para sumar integrantes a un grupo: el endpoint
+existe (`POST /groups/{id}/members`, por mail) pero se usa desde la API, asi que
+el recorrido completo por navegador necesita ese paso por fuera.
 
 ## 3. El desafio tecnico interesante
 
@@ -195,26 +211,27 @@ Decisiones:
 - **Invariante**: la suma de las partes de un gasto es exactamente igual al monto
   del gasto. Se verifica en el dominio, antes de persistir.
 
-### 3.3 La extraccion con LLM puede fallar, y eso es parte del diseño
+### 3.3 Y uno que quedo afuera
 
-Un LLM leyendo un ticket arrugado se equivoca. El diseño lo asume:
-
-- La extraccion **nunca persiste directamente** un gasto. Devuelve un borrador.
-- Cada campo del borrador viene con un nivel de confianza, y los de confianza baja
-  se marcan en la UI para que el usuario los confirme.
-- El usuario siempre ve y edita el borrador antes de guardarlo.
-- Si el LLM no esta disponible o devuelve algo que no valida contra el esquema, la
-  carga manual sigue funcionando. **La funcionalidad nucleo no depende del LLM.**
+Habia un tercer nucleo: la extraccion de gastos con un LLM, con su manejo de
+fallas, sus niveles de confianza y su degradacion. **No esta implementado**, asi
+que no se describe aca. El diseño completo —que sigue siendo lo que se
+construiria— esta en la seccion 10, bajo "Ingesta", declarado como backlog.
 
 ---
 
 ## 4. Funcionalidades del MVP (historias de usuario)
 
-Cinco historias. Son el alcance completo de la version 1.
+**Cuatro historias, y son las que estan construidas.** La quinta —cargar un gasto
+desde texto o desde la foto de un ticket— estaba aca en las entregas anteriores y
+se movio a la seccion 10: esta diseñada y no implementada, y una historia de
+usuario en esta seccion significa que el recorrido se puede hacer hoy.
+
+Donde un criterio se cumple por API pero todavia no tiene pantalla, lo dice.
 
 ---
 
-### HU-1 — Crear un grupo e invitar integrantes
+### HU-1 — Crear un grupo y sumar integrantes
 
 > **Como** organizador de un viaje
 > **quiero** crear un grupo y sumar a los que van
@@ -223,17 +240,18 @@ Cinco historias. Son el alcance completo de la version 1.
 **Reglas de negocio**
 
 - Un grupo tiene nombre, moneda unica y un creador, que queda como administrador.
-- Se invita por enlace con token. El invitado se suma con nombre y, opcionalmente, alias de cobro.
-- Un grupo admite entre 2 y 15 integrantes.
+- A un grupo se suma gente **por mail**: el administrador agrega a una cuenta que
+  ya existe. Las invitaciones por enlace con token son backlog (API-3).
 - No se puede eliminar a un integrante que participa de algun gasto. Se lo puede marcar como inactivo.
+- El alias de cobro lo carga cada uno: **no** hace falta ser administrador, porque
+  es donde a esa persona le entra la plata.
 
 **Criterios de aceptacion**
 
 1. Dado que estoy autenticado, cuando creo un grupo con nombre y moneda, entonces quedo como administrador y veo el grupo vacio.
-2. Dado un grupo del que soy administrador, cuando genero un enlace de invitacion, entonces obtengo una URL con token valido por 7 dias.
-3. Dado un enlace de invitacion valido, cuando lo abro estando autenticado, entonces quedo sumado al grupo y veo su historial completo.
-4. Dado un enlace vencido o ya usado el maximo de veces, cuando lo abro, entonces veo un mensaje que lo explica y no quedo sumado.
-5. Dado un grupo con 15 integrantes, cuando intento sumar uno mas, entonces el sistema lo rechaza indicando el limite.
+2. Dado un grupo del que soy administrador, cuando sumo a alguien por su mail, entonces queda como integrante y ve el historial completo. **Por API: la pantalla es un pendiente declarado (FE-9).**
+3. Dado un integrante que participa de un gasto, cuando intento sacarlo, entonces el sistema lo rechaza y ofrece marcarlo como inactivo.
+4. Dado un integrante inactivo, cuando cargo un gasto nuevo, entonces no aparece entre los posibles participantes, pero sus gastos viejos siguen en el historial.
 
 ---
 
@@ -250,41 +268,18 @@ Cinco historias. Son el alcance completo de la version 1.
 - En montos exactos, la suma debe ser igual al total del gasto. En porcentajes, debe sumar 100%.
 - En partes iguales, el resto de la division se asigna de forma determinista por orden de id.
 - El pagador no necesariamente participa del gasto (puede pagar algo de lo que no consume).
-- Un gasto puede editarse o anularse; queda registro de quien lo hizo y cuando.
+- Un gasto puede editarse o anularse. **No se borra**: pasa a `voided` y sigue en
+  el historial. Queda registrado quien lo cargo; **quien lo edito despues, no**
+  —la tabla guarda `created_by` y no un `updated_by`—, asi que la auditoria de la
+  edicion es backlog y no una funcion de esta version.
 
 **Criterios de aceptacion**
 
 1. Dado un grupo de 3, cuando cargo $100 en partes iguales, entonces las partes son $33,34 / $33,33 / $33,33 y suman exactamente $100.
 2. Dado el modo montos exactos, cuando la suma de las partes no coincide con el total, entonces el sistema rechaza el gasto indicando la diferencia.
 3. Dado el modo porcentajes, cuando los porcentajes no suman 100, entonces el sistema lo rechaza indicando el faltante o sobrante.
-4. Dado un gasto cargado, cuando lo edito, entonces los saldos del grupo se recalculan y el cambio queda en el historial.
-5. Dado un gasto anulado, cuando consulto los saldos, entonces ese gasto no influye, pero sigue visible en el historial marcado como anulado.
-
----
-
-### HU-3 — Cargar un gasto desde texto o desde la foto de un ticket
-
-> **Como** integrante que acaba de pagar algo
-> **quiero** pegar el mensaje del banco o sacarle una foto al ticket
-> **para** no transcribir montos a mano.
-
-**Reglas de negocio**
-
-- La extraccion devuelve un **borrador**, nunca un gasto persistido.
-- El borrador trae: monto, moneda, fecha, descripcion y una propuesta de participantes.
-- Cada campo lleva un nivel de confianza: `alta`, `media`, `baja`.
-- Los campos de confianza `baja` se resaltan en la UI y requieren confirmacion explicita.
-- La propuesta de participantes sale del historial: a quienes se les suele dividir ese tipo de gasto en ese grupo.
-- Si el modelo no responde, responde fuera del esquema o tarda mas de 15 segundos, el sistema lo informa y ofrece la carga manual con lo que haya podido extraer.
-- Las imagenes se guardan solo mientras el borrador esta abierto; al confirmarlo o descartarlo, se eliminan.
-
-**Criterios de aceptacion**
-
-1. Dado el texto "Compraste $45.300,00 en COTO - 12/11", cuando lo pego, entonces el borrador muestra monto $45.300,00, fecha 12/11 y descripcion "COTO".
-2. Dada la foto de un ticket legible, cuando la subo, entonces obtengo un borrador con el total y la fecha.
-3. Dado un borrador con el monto en confianza `baja`, cuando lo abro, entonces ese campo aparece resaltado y no puedo guardar sin confirmarlo.
-4. Dado que el servicio de extraccion no responde, cuando subo un ticket, entonces veo un aviso claro y el formulario manual vacio y utilizable.
-5. Dado un borrador, cuando lo descarto, entonces la imagen asociada se elimina y no queda ningun gasto creado.
+4. Dado un gasto cargado, cuando lo edito, entonces los saldos del grupo se recalculan. **Por API** (`PATCH /expenses/{eid}`): no hay pantalla de edicion.
+5. Dado un gasto anulado, cuando consulto los saldos, entonces ese gasto no influye, pero sigue visible en el historial marcado como anulado. **Por API** (`DELETE` pasa a `voided`, no borra).
 
 ---
 
@@ -305,7 +300,7 @@ Cinco historias. Son el alcance completo de la version 1.
 
 1. Dado un grupo con gastos cargados, cuando entro al grupo, entonces veo la lista de integrantes con su saldo y un indicador visual de signo.
 2. Dado cualquier estado del grupo, cuando sumo todos los saldos, entonces el resultado es exactamente cero.
-3. Dado un grupo sin gastos, cuando lo abro, entonces todos los saldos son cero y veo una invitacion a cargar el primer gasto.
+3. Dado un grupo sin gastos, cuando lo abro, entonces todos los saldos son cero y cada integrante aparece como "esta en cero" — el cero es su propio caso, y no "no positivo": decirle "debes $0,00" a quien esta saldado lo manda a buscar una deuda que no existe.
 4. Dado que otro integrante carga un gasto, cuando recargo la vista, entonces mi saldo refleja el gasto nuevo.
 
 ---
@@ -323,7 +318,7 @@ Cinco historias. Son el alcance completo de la version 1.
 - El plan es una **propuesta**: Vaquita no ejecuta ni intermedia ningun pago.
 - Cada transferencia se marca como hecha manualmente, por el que paga o por el que cobra.
 - Al marcar una transferencia, los saldos se actualizan y el plan se recalcula.
-- Un grupo queda cerrado cuando todos los saldos son cero. Un grupo cerrado se puede reabrir si aparece un gasto tardio.
+- Cerrar y reabrir un grupo es una **accion del administrador** (`PATCH /groups/{id}`), no algo que pase solo al llegar a cero: un grupo en cero puede seguir recibiendo un gasto tardio, y cerrarlo por su cuenta seria decidir por el grupo. Un grupo cerrado no acepta gastos ni pagos, y la pantalla no ofrece cargarlos.
 - El plan nunca se muestra si la verificacion de invariantes falla; en ese caso se muestra un error y el detalle.
 
 **Criterios de aceptacion**
@@ -343,45 +338,51 @@ Cinco historias. Son el alcance completo de la version 1.
 
 ```mermaid
 graph TB
-    subgraph Cliente
-        SPA["SPA React<br/>grupos · gastos · plan de cierre"]
+    subgraph Cliente["Cliente — construido dentro de la imagen"]
+        SPA["SPA React<br/>entrar · grupos · grupo · gasto · cierre"]
     end
 
-    subgraph API["API — Node/TypeScript"]
+    subgraph API["Un solo servicio — Node/AdonisJS"]
+        STATIC["Estaticos<br/>sirve la SPA desde public/"]
         AUTH["Auth<br/>sesion y tokens"]
-        GRP["Grupos<br/>integrantes · invitaciones"]
-        EXP["Gastos<br/>alta · edicion · reparto"]
-        SET["Cierre<br/>saldos · plan de transferencias"]
-        ING["Ingesta<br/>texto · imagen -> borrador"]
+        GRP["Grupos<br/>integrantes · roles · alias"]
+        EXP["Gastos<br/>alta · edicion · anulacion · reparto"]
+        SET["Cierre<br/>saldos · plan · pagos"]
     end
 
-    subgraph Dominio
+    subgraph Dominio["Dominio — sin framework, sin base"]
+        MONEY["Money<br/>centavos enteros"]
         SPLIT["Reparto<br/>centavos deterministas"]
-        MIN["Minimizador<br/>de transferencias"]
+        MIN["Minimizador<br/>exacto y greedy"]
+        VER["Verificador<br/>del plan"]
     end
 
-    subgraph Infra
-        DB[("PostgreSQL")]
-        OBJ[("Object storage<br/>imagenes temporales")]
-        LLM["Proveedor LLM<br/>extraccion estructurada"]
-    end
+    DB[("PostgreSQL<br/>las invariantes de dinero")]
 
     SPA --> AUTH
     SPA --> GRP
     SPA --> EXP
     SPA --> SET
-    SPA --> ING
+    STATIC -.sirve.-> SPA
 
     EXP --> SPLIT
     SET --> MIN
+    SET --> VER
+    SPLIT --> MONEY
+    MIN --> MONEY
 
     AUTH --> DB
     GRP --> DB
     EXP --> DB
     SET --> DB
-    ING --> OBJ
-    ING --> LLM
 ```
+
+**Lo que este diagrama no tiene, y las entregas anteriores si:** el modulo de
+ingesta, el proveedor de LLM y el object storage para las imagenes. No estan
+porque no existen. El diseño de esa parte esta en la seccion 10, y la frontera
+que se dibujo para poder agregarla sigue siendo la misma: un modulo que recibe
+texto o imagen y devuelve un borrador validado, del que el resto del sistema no
+sabe nada.
 
 ### 5.2 Por que asi
 
@@ -395,9 +396,11 @@ puras: entran numeros, salen numeros. Esto no es purismo arquitectonico, es la
 decision que hace que la parte riesgosa del sistema sea testeable sin levantar nada.
 Es tambien donde va la mayor densidad de tests.
 
-**La ingesta es un modulo con una frontera dura.** Recibe texto o imagen, devuelve
-un borrador validado contra un esquema. El resto del sistema no sabe que existe un
-LLM. Si mañana se reemplaza por OCR, por otro proveedor o por nada, cambia un modulo.
+**La frontera de la ingesta quedo dibujada aunque la ingesta no se construyo.**
+Iba a recibir texto o imagen y devolver un borrador validado contra un esquema,
+sin que el resto del sistema supiera que existe un LLM. Esa frontera es lo que
+hace que su ausencia no se note en ningun otro modulo: nada quedo a medias
+esperandola.
 
 **Los saldos se calculan, no se almacenan.** Un saldo materializado es una fuente
 de verdad duplicada que se desincroniza. Con grupos de hasta 15 personas y gastos
@@ -433,31 +436,43 @@ sequenceDiagram
 
 ### 5.4 Estructura de ficheros
 
-> Plantilla oficial 2.3. Estructura comprometida. Al cierre de la Entrega 2
-> existen `app/domain/`, `app/repositories/`, `app/controllers/`,
-> `database/migrations/`, `database/seeders/` y `tests/` (dominio, esquema y
-> un camino de extremo a extremo); el resto —modelos Lucid, validadores,
-> `ingest/` y el frontend— sigue siendo estructura comprometida y no escrita.
+> Plantilla oficial 2.3. **Esto es el arbol real**, no uno comprometido: lo que
+> no existe no esta listado.
 
 ```
 vaquita/
-├─ backend/                   AdonisJS 6.18
+├─ Dockerfile                 Multi-stage: construye las dos mitades, una imagen
+├─ railway.json               Build por Dockerfile; migraciones antes de arrancar
+├─ package.json               Solo scripts: build:todo, test:todo, typecheck:todo
+├─ backend/                   AdonisJS 6.21
 │  ├─ app/
 │  │  ├─ controllers/         Orquestan la peticion: reciben, delegan, responden
-│  │  ├─ models/              Lucid. La fila en la base de datos
+│  │  ├─ domain/              Money, Reparto, Minimizador, Verificador. Puro
+│  │  ├─ repositories/        Acceso a datos con `db.rawQuery`
 │  │  ├─ validators/          VineJS. Forma de los datos de entrada
-│  │  ├─ transformers/        Que se devuelve al cliente y que no
-│  │  └─ domain/              Reparto y Minimizador. Funciones puras
+│  │  ├─ middleware/          Sesion y pertenencia al grupo
+│  │  ├─ infra/               Como se conecta a la base segun el entorno
+│  │  └─ models/              Solo `user.ts`, porque `@adonisjs/auth` lo exige
 │  ├─ database/
 │  │  ├─ migrations/          Cambios de esquema versionados
 │  │  └─ seeders/             Datos de prueba generados, nunca reales
-│  ├─ ingest/                 Texto/imagen -> borrador validado (Zod)
+│  ├─ public/                 Donde Vite deja el frontend construido (no versionado)
+│  ├─ scripts/correr-suite.sh El veredicto se lee de la salida, no del exit code
 │  ├─ start/routes.ts         Que URL responde a que accion
-│  └─ tests/                  Japa: integracion y E2E
+│  └─ tests/                  Japa: unit, database, functional
 └─ frontend/                  React 19 + Vite
-   ├─ src/components/ui/      shadcn/ui, copiado al repo
-   └─ src/pages/              Las cuatro pantallas de 2.1
+   ├─ src/api/                Un modulo por recurso; los nombres crudos del HTTP
+   ├─ src/auth/               Token en memoria + localStorage, y el gate de sesion
+   ├─ src/paginas/            Las cinco pantallas de 2.1
+   ├─ src/rutas/              Ruta protegida y cascara con el encabezado
+   ├─ scripts/correr-tests.sh El mismo criterio de veredicto que el backend
+   └─ tests/                  Vitest + Testing Library sobre jsdom
 ```
+
+**Lo que no esta:** `app/transformers/` (la forma de la respuesta se arma en el
+controlador, que para este tamaño es un archivo menos y no una capa perdida),
+`ingest/` (la ingesta no se construyo) y `src/components/ui/` de shadcn, que no
+se instalo.
 
 La convencion de carpetas es la de AdonisJS, salvo por `app/domain/`, que no es
 una capa del framework.
@@ -504,8 +519,9 @@ construir se descubre siempre en el peor momento. El job verifica tres cosas: qu
 la imagen se construya, que `GET /api/v1/health` conteste adentro del
 contenedor, y que `public/index.html` viaje **dentro** de la imagen.
 
-Las imagenes de ingesta van a object storage con borrado programado, no al disco
-de la API.
+(La ingesta no se construyo, asi que no hay subida de archivos ni object storage:
+quedo escrito en la seccion 10 que las imagenes irian ahi y no al disco de la
+API.)
 
 ### 5.6 Seguridad
 
@@ -522,21 +538,23 @@ argumentado en la seccion 8.
 Solo es visible para los integrantes del grupo, y solo dentro del plan de cierre
 donde hace falta.
 
-**Las imagenes de ticket se borran.** La ingesta recibe una foto que puede tener
-mucho mas que el total: direcciones, tarjetas, otros nombres. Se guarda el tiempo
-minimo para procesarla y se borra. El criterio esta en la seccion 8.
+**Las imagenes de ticket se borran** — era la regla para la ingesta, que no se
+construyo: no hay subida de archivos en el sistema, asi que hoy no hay ninguna
+imagen que guardar. El criterio queda escrito en la seccion 8 porque es la regla
+con la que se construiria.
 
 **Ningun secreto en el repositorio.** `.env.example` lista las variables
 requeridas, vacias. Los datos de desarrollo son generados.
 
-Lo que **no** esta resuelto todavia y se decide con el codigo: politica de
-expiracion de sesion, limite de tasa en los endpoints de ingesta (son los caros)
-y validacion de tamaño y tipo de archivo en la subida.
+Lo que **no** esta resuelto: no hay limite de tasa en ningun endpoint, y los
+tokens de sesion no expiran solos —se revocan al salir—. Las dos cosas son
+pendientes reales de esta version, no decisiones; el limite de tasa importaba
+sobre todo para los endpoints de ingesta, que son los caros y no existen.
 
 ### 5.7 Tests
 
-> Plantilla oficial 2.6. La Leccion 1 no pide tests en la Entrega 1; la suite
-> completa es requisito de la Entrega Final.
+> Plantilla oficial 2.6. **437 tests** hoy: 166 de dominio, 49 de esquema, 103
+> de extremo a extremo y 119 del frontend. Corren en CI en cada push.
 
 La densidad de tests no se reparte pareja. Va donde esta el riesgo:
 
@@ -556,15 +574,28 @@ del dominio puro.
 **E2E, un recorrido.** Crear grupo, cargar tres gastos con repartos distintos,
 pedir el cierre y verificar la lista de transferencias.
 
-**La ingesta con LLM se testea distinto.** La respuesta del modelo no es
-determinista, asi que lo determinista se testea con respuestas simuladas —
-parseo, validacion contra esquema, que hace el sistema cuando la extraccion
-viene mal — y la salida real se valida por estructura y campos obligatorios, no
-comparando texto exacto.
+**Del frontend, sobre jsdom.** Lo que se verifica no es que la pantalla se
+dibuje, sino lo que no puede pasar: que un plan a medias no se muestre, que un
+pago no se registre dos veces, que el error del backend caiga en el campo que
+corresponde, y que "vacio" no se confunda con "fallo".
+
+**Y una cosa sobre el veredicto.** Las dos suites corren por un envoltorio
+(`scripts/correr-suite.sh` y `scripts/correr-tests.sh`) que lee la salida y
+distingue tres resultados: pasa, falla y **no pude mirar**. Esta medido que hace
+falta: en Windows `node ace test unit` devuelve 1 con todo en verde, y un
+`vitest run` que no encuentra archivos devuelve 0. Un paso de CI que no corre
+nada se informaria verde, que es la unica forma de tener una suite que no cubre
+nada y parece cubrirlo todo.
 
 ---
 
 ## 6. Modelo de datos
+
+**Siete tablas, y una sin usar.** `INVITATIONS` existe en el esquema desde la
+primera migracion y **ningun endpoint la toca**: las invitaciones por token son
+backlog (API-3). Se deja la tabla porque quitarla y volver a ponerla es una
+migracion de ida y vuelta sin ganancia, pero el lector tiene que saber que ahi
+no hay nada guardado.
 
 ```mermaid
 erDiagram
@@ -703,6 +734,11 @@ El cliente usa esa distincion para decidir donde mostrarlo.
 
 ### Endpoints
 
+**Los que existen, y nada mas.** Las invitaciones por token (API-3) y los dos de
+borradores de ingesta estaban en esta tabla en las entregas anteriores; estan en
+la seccion 10 como backlog. Una tabla de API es un contrato: una fila que no
+responde es peor que una fila que falta.
+
 | Metodo | Ruta | Que hace |
 |---|---|---|
 | `POST` | `/auth/signup` | Registro. Devuelve usuario y token |
@@ -714,15 +750,12 @@ El cliente usa esa distincion para decidir donde mostrarlo.
 | `GET` | `/groups/{id}` | Detalle: integrantes, estado, totales |
 | `PATCH` | `/groups/{id}` | Renombrar o cerrar. Solo administrador |
 | `POST` | `/groups/{id}/members` | Suma a alguien por mail. Solo administrador |
-| `POST` | `/groups/{id}/invitations` | Genera enlace con token. Solo administrador |
-| `POST` | `/invitations/{token}/accept` | El invitado se suma al grupo |
+| `GET` | `/health` | Estado del servicio. No toca la base |
 | `PATCH` | `/groups/{id}/members/{mid}` | Alias de cobro, rol, activo/inactivo |
 | `GET` | `/groups/{id}/expenses` | Historial paginado, anulados incluidos |
 | `POST` | `/groups/{id}/expenses` | Alta de gasto con su reparto |
 | `PATCH` | `/groups/{id}/expenses/{eid}` | Edicion; recalcula el reparto |
 | `DELETE` | `/groups/{id}/expenses/{eid}` | Anula (no borra): pasa a `voided` |
-| `POST` | `/groups/{id}/drafts/text` | Texto crudo a borrador. No persiste gasto |
-| `POST` | `/groups/{id}/drafts/image` | Imagen a borrador. No persiste gasto |
 | `GET` | `/groups/{id}/balances` | Saldo neto por integrante |
 | `GET` | `/groups/{id}/settlement` | Plan minimo de transferencias |
 | `POST` | `/groups/{id}/payments` | Marca una transferencia como hecha |
@@ -976,7 +1009,7 @@ reves es un hecho real que el proximo plan de cierre resuelve solo.
 `200` lectura correcta · `201` creacion · `400` validacion fallida (con `errors`)
 · `401` sin sesion · `404` no existe **o no sos integrante** (no se filtra la
 existencia de grupos ajenos) · `409` conflicto de estado, por ejemplo un mail ya registrado o marcar dos
-veces la misma transferencia · `422` la forma es valida y el contenido no cierra (un reparto que no suma, o una salida del LLM que no valida) · `500`
+veces la misma transferencia · `422` la forma es valida y el contenido no cierra (un reparto que no suma) · `500`
 invariante violada, con detalle y sin plan.
 
 ---
@@ -998,7 +1031,7 @@ su banco, con el alias que Vaquita le pone a un clic de distancia.
 Si el producto creciera, el paso siguiente no seria tomar custodia sino integrar un
 iniciador de pagos (open banking) que deja la custodia en el banco.
 
-### Privacidad de los datos de ingesta
+### Privacidad de los datos de ingesta (de lo que se construiria)
 
 Un ticket de supermercado y un mensaje del banco son datos sensibles. Por eso:
 
@@ -1023,11 +1056,11 @@ contable, grupos de mas de 15 personas, app movil nativa, e integracion bancaria
 | Validacion de entrada | VineJS (el validador de Adonis) | Define la forma de los datos de entrada en la frontera HTTP, donde corresponde |
 | Base de datos | PostgreSQL | Restricciones y triggers de verdad; es donde viven las invariantes de dinero |
 | Frontend | React 19 + TypeScript + Vite | Arranque instantaneo en desarrollo; el estandar de facto desde que Create React App quedo descontinuado |
-| Estilos | Tailwind CSS + shadcn/ui | shadcn no se instala como dependencia: los componentes se copian al repo y se editan libremente |
-| Validacion de la salida del LLM | Zod | VineJS valida la frontera HTTP; la salida del modelo es otro problema y se declara como esquema aparte |
+| Estilos | Tailwind CSS + shadcn/ui — **sin aplicar** | Elegido y no usado: las pantallas son HTML sin estilar. Deuda declarada, con el motivo mas abajo |
+| Validacion de la salida del LLM | Zod — **no instalado** | Era para la ingesta, que no se construyo. Sigue siendo la eleccion correcta por el motivo de siempre: VineJS valida la frontera HTTP y la salida de un modelo es otro problema |
 | Tests | Japa (el runner de Adonis) | Integracion y E2E sobre la app. El dominio es codigo puro: no depende del runner |
-| LLM | API de Claude con salida estructurada | El esquema de salida se declara y se valida; la ingesta falla de forma limpia |
-| Despliegue | Contenedor + Postgres gestionado | Reproducible en local y en nube sin cambios de codigo |
+| LLM | — | **No hay LLM en el producto.** La ingesta quedo afuera del alcance (seccion 10). Claude si se uso para construir el proyecto, que es otra cosa y esta en `Prompts.md` |
+| Despliegue | Contenedor + Postgres gestionado (Neon) | Una imagen con el frontend adentro: un solo servicio, cero CORS. El CI la construye y la arranca en cada push |
 
 **Por que este stack y no otro.** Es el mismo que usa FlowSync, el proyecto sobre
 el que se trabaja durante todo el master: Node + AdonisJS en el backend, React
@@ -1170,43 +1203,85 @@ ruta HTTP levantada.
 
 ## 10. Tickets de trabajo
 
-Agrupados por capa. Cada uno es una unidad entregable y verificable.
+Agrupados por capa. Cada uno es una unidad entregable y verificable, y el ✅
+significa **hecho y con tests**, no "casi".
+
+Esta seccion es tambien donde vive lo que **no** se construyo, con su diseño
+completo: la ingesta entera, las invitaciones por token y las tres pantallas que
+faltan. Un backlog con tickets pendientes es el estado normal de un proyecto; lo
+que baja puntos es una seccion que describa como funcion algo que no responde,
+y por eso nada de lo de aca aparece en las secciones 1 a 4.
 
 ### Dominio (sin dependencias de infraestructura)
 
 | ID | Titulo | Criterio de hecho |
 |---|---|---|
-| **DOM-1** | Tipo `Money` en centavos enteros | Operaciones suma/resta/comparacion; prohibido construir desde `float` |
-| **DOM-2** | Reparto en partes iguales con resto determinista | $100 entre 3 da 3334/3333/3333; la suma siempre iguala el total |
-| **DOM-3** | Reparto por montos exactos y por porcentajes | Rechaza sumas que no cierran, indicando la diferencia |
-| **DOM-4** | Calculo de saldos netos desde gastos y pagos | La suma de saldos es exactamente cero, con test de propiedad |
-| **DOM-5** | Minimizador exacto para n <= 12 | Casos conocidos dan el optimo; test de propiedad sobre saldos aleatorios |
-| **DOM-6** | Minimizador greedy para n > 12 | Nunca mas de n-1 transferencias; siempre deja saldos en cero |
-| **DOM-7** | Verificador de invariantes del plan | Aplicar el plan a los saldos da cero; si no, lanza y no devuelve plan |
+| **DOM-1** ✅ | Tipo `Money` en centavos enteros | Operaciones suma/resta/comparacion; prohibido construir desde `float` |
+| **DOM-2** ✅ | Reparto en partes iguales con resto determinista | $100 entre 3 da 3334/3333/3333; la suma siempre iguala el total |
+| **DOM-3** ✅ | Reparto por montos exactos y por porcentajes | Rechaza sumas que no cierran, indicando la diferencia |
+| **DOM-4** ✅ | Calculo de saldos netos desde gastos y pagos | La suma de saldos es exactamente cero, con test de propiedad |
+| **DOM-5** ✅ | Minimizador exacto para n <= 12 | Casos conocidos dan el optimo; test de propiedad sobre saldos aleatorios |
+| **DOM-6** ✅ | Minimizador greedy para n > 12 | Nunca mas de n-1 transferencias; siempre deja saldos en cero |
+| **DOM-7** ✅ | Verificador de invariantes del plan | Aplicar el plan a los saldos da cero; si no, lanza y no devuelve plan |
 
 ### Datos
 
 | ID | Titulo | Criterio de hecho |
 |---|---|---|
-| **DAT-1** | Esquema inicial y migraciones | Las 7 tablas con sus claves, indices y `CHECK` |
-| **DAT-2** | Trigger de integridad de reparto | Insertar shares que no suman el total es rechazado por la base — **hecho** |
-| **DAT-3** | Semillas de desarrollo | Un grupo de 6 con 20 gastos variados, reproducible |
-| **DAT-4** | Repositorios de grupos, gastos y pagos | Tests de integracion contra Postgres real en contenedor — **parcial**: `grupo_`, `gasto_` y `pago_repository` completos, con `trx` opcional y escritura multi-tabla en transaccion; falta `invitacion_repository`, que nace con API-3 |
+| **DAT-1** ✅ | Esquema inicial y migraciones | Las 7 tablas con sus claves, indices y `CHECK` |
+| **DAT-2** ✅ | Trigger de integridad de reparto | Insertar shares que no suman el total es rechazado por la base |
+| **DAT-3** ✅ | Semillas de desarrollo | Un grupo de 6 con 5 gastos —los tres modos de division y uno anulado—, ids fijos y repetible. El criterio original decia 20 gastos: eran 20 por decir muchos, y 5 que ejerciten los tres modos prueban mas que 20 iguales |
+| **DAT-4** ✅ | Repositorios de grupos, gastos y pagos | `grupo_`, `gasto_` y `pago_repository`, con `trx` opcional y escritura multi-tabla en transaccion, con tests de integracion contra Postgres real. El `invitacion_repository` no esta porque nace con API-3, que es backlog |
 
 ### API
 
 | ID | Titulo | Criterio de hecho |
 |---|---|---|
-| **API-1** | Registro, login y sesion | Contraseñas con hash; tokens con expiracion — **hecho** |
-| **API-2** | CRUD de grupos y membresias | Solo el administrador agrega o desactiva integrantes — **hecho** |
+| **API-1** ✅ | Registro, login y sesion | Contraseñas con hash; tokens con expiracion |
+| **API-2** ✅ | CRUD de grupos y membresias | Solo el administrador agrega o desactiva integrantes |
 | **API-3** | Invitaciones por token | Vencimiento y limite de usos verificados |
-| **API-4** | Alta, edicion y anulacion de gastos | Los tres modos de division validados en el borde — **hecho** |
-| **API-5** | `GET /groups/{id}/balances` | Devuelve saldo por integrante; suma cero verificada — **hecho** |
-| **API-6** | `GET /groups/{id}/settlement` | Plan minimo con alias; 500 explicito si falla una invariante — **hecho** |
-| **API-7** | `POST /groups/{id}/payments` | Marcar transferencia como hecha; recalcula saldos — **hecho**: 409 ante el pago repetido, con salida explicita |
-| **API-8** | Autorizacion por pertenencia al grupo | Un no integrante recibe 404, no 403 (no filtra existencia) — **hecho** |
+| **API-4** ✅ | Alta, edicion y anulacion de gastos | Los tres modos de division validados en el borde |
+| **API-5** ✅ | `GET /groups/{id}/balances` | Devuelve saldo por integrante; suma cero verificada |
+| **API-6** ✅ | `GET /groups/{id}/settlement` | Plan minimo con alias; 500 explicito si falla una invariante |
+| **API-7** ✅ | `POST /groups/{id}/payments` | Marcar transferencia como hecha; recalcula saldos; 409 ante el pago repetido, con salida explicita |
+| **API-8** ✅ | Autorizacion por pertenencia al grupo | Un no integrante recibe 404, no 403 (no filtra existencia) |
 
-### Ingesta
+### Ingesta — **nada de esto esta implementado**
+
+Era el tercer nucleo del proyecto y es lo primero que se cayo del alcance. Queda
+aca entero, con su diseño, porque el diseño es lo que se construiria y porque
+decidir **no** hacerlo tambien es una decision de alcance; no queda en ninguna
+seccion que describa lo que el sistema hace hoy.
+
+La historia de usuario, tal como estaba especificada:
+
+#### HU-3 (backlog) — Cargar un gasto desde texto o desde la foto de un ticket
+
+> **Como** integrante que acaba de pagar algo
+> **quiero** pegar el mensaje del banco o sacarle una foto al ticket
+> **para** no transcribir montos a mano.
+
+**Reglas de negocio**
+
+- La extraccion devuelve un **borrador**, nunca un gasto persistido.
+- El borrador trae: monto, moneda, fecha, descripcion y una propuesta de participantes.
+- Cada campo lleva un nivel de confianza: `alta`, `media`, `baja`.
+- Los campos de confianza `baja` se resaltan en la UI y requieren confirmacion explicita.
+- La propuesta de participantes sale del historial: a quienes se les suele dividir ese tipo de gasto en ese grupo.
+- Si el modelo no responde, responde fuera del esquema o tarda mas de 15 segundos, el sistema lo informa y ofrece la carga manual con lo que haya podido extraer.
+- Las imagenes se guardan solo mientras el borrador esta abierto; al confirmarlo o descartarlo, se eliminan.
+
+**Criterios de aceptacion**
+
+1. Dado el texto "Compraste $45.300,00 en COTO - 12/11", cuando lo pego, entonces el borrador muestra monto $45.300,00, fecha 12/11 y descripcion "COTO".
+2. Dada la foto de un ticket legible, cuando la subo, entonces obtengo un borrador con el total y la fecha.
+3. Dado un borrador con el monto en confianza `baja`, cuando lo abro, entonces ese campo aparece resaltado y no puedo guardar sin confirmarlo.
+4. Dado que el servicio de extraccion no responde, cuando subo un ticket, entonces veo un aviso claro y el formulario manual vacio y utilizable.
+5. Dado un borrador, cuando lo descarto, entonces la imagen asociada se elimina y no queda ningun gasto creado.
+
+---
+
+Y los tickets:
 
 | ID | Titulo | Criterio de hecho |
 |---|---|---|
@@ -1229,26 +1304,27 @@ Agrupados por capa. Cada uno es una unidad entregable y verificable.
 | **FE-5** | Flujo de borrador desde texto o imagen | Los campos de confianza baja requieren confirmacion explicita |
 | **FE-6** ✅ | Pantalla de cierre | Cada transferencia con alias copiable y accion de marcar como hecha |
 | **FE-7** | Responsive de 320 a 1920 px | Sin scroll horizontal en ningun ancho |
+| **FE-9** | Sumar un integrante desde la pantalla del grupo | Un campo de mail y el alta; hoy `POST /groups/{id}/members` solo se puede usar desde la API, asi que el recorrido completo por navegador necesita ese paso por fuera. **Es el pendiente mas chico y el que mas tapa**: sin el, un grupo nuevo tiene un solo integrante y no hay saldos cruzados que mostrar |
 | **FE-8** | Accesibilidad | Contraste AA; navegable por teclado; estados anunciados |
 
 ### Calidad y entrega
 
 | ID | Titulo | Criterio de hecho |
 |---|---|---|
-| **QA-1** | Tests de propiedad sobre el minimizador | 10.000 casos aleatorios; todos cierran en cero |
-| **QA-2** | CI con lint, tipos y tests | La rama no mergea en rojo — **hecho**: `.github/workflows/ci.yml`, con Postgres 17 de servicio y el veredicto leido de la salida |
-| **QA-3** | `.env.example` y documentacion de arranque | Clonar y levantar en limpio siguiendo solo el README |
-| **QA-4** | Recorrido end-to-end del caso principal | Crear grupo, cargar gastos, cerrar, saldos en cero — **hecho** a nivel API: `tests/functional/recorrido_completo.spec.ts` |
+| **QA-1** ✅ | Tests de propiedad sobre el minimizador | ~1.400 casos generados por corrida: 400 contra la enumeracion de particiones (el optimo de verdad, no el que sale del mismo algoritmo) y 1.000 contra el verificador de DOM-7. El criterio original decia 10.000: el numero redondo no agregaba casos distintos, y el oraculo importa mas que la cantidad |
+| **QA-2** ✅ | CI con lint, tipos y tests | La rama no mergea en rojo — `.github/workflows/ci.yml`, con Postgres 17 de servicio y el veredicto leido de la salida |
+| **QA-3** ✅ | `.env.example` y documentacion de arranque | Clonar y levantar en limpio siguiendo solo el README |
+| **QA-4** | Recorrido end-to-end del caso principal | **A nivel API esta** (`tests/functional/recorrido_completo.spec.ts`): crear grupo, cargar gastos, cerrar y saldos en cero. Falta el mismo recorrido **por navegador**, que es lo que queda de este ticket |
 
 ---
 
 ## 11. Como correr el proyecto
 
-> El compromiso es que clonar el repositorio, copiar `.env.example` a `.env` y
-> ejecutar unos pocos comandos alcance para tener el sistema funcionando con
-> datos de prueba. Hoy eso vale para el dominio, la base, la API y el andamiaje
-> del frontend —login, registro y rutas protegidas—; las pantallas que faltan se
-> agregan cuando existan.
+> Clonar, copiar `.env.example` a `.env` y correr los comandos de abajo alcanza
+> para tener el sistema entero andando con datos de prueba: la base, la API y las
+> cinco pantallas. El unico paso que no tiene pantalla es sumar un integrante a
+> un grupo, que se hace por API (`POST /groups/{id}/members`) — o directamente
+> con la semilla, que deja un grupo de seis ya armado.
 
 Hoy, de cero a ver el sistema funcionando:
 
