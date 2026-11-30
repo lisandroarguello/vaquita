@@ -91,6 +91,9 @@ function Vista({ detalle, balances }: { detalle: DetalleDeGrupo; balances: Balan
       <Link to="/">Volver a tus grupos</Link>
       <h2>{group.name}</h2>
       {group.status === 'closed' && <p>Este grupo está cerrado.</p>}
+      {/* Un grupo cerrado no acepta gastos: el backend responde 409, y ofrecer
+          el formulario seria ofrecer un error. */}
+      {group.status !== 'closed' && <Link to={`/grupos/${group.id}/gastos/nuevo`}>Cargar un gasto</Link>}
 
       <section role="group" aria-label="Totales del grupo">
         <p>{totals.expense_count} gastos</p>

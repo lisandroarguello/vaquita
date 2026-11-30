@@ -1085,6 +1085,30 @@ grupo no esta disponible" y **no** ofrece reintentar — reintentar un 404 da 40
 El `500`, en cambio, si es una falla y si deja reintentar, y el boton reintenta
 **las dos** consultas de la pantalla.
 
+**La cuenta del reparto se hace en vivo, y en enteros** (FE-4). El modo de
+montos exactos dice "faltan $20.000,00" mientras se escribe, y el de porcentajes
+"faltan 10,00 puntos": el criterio de hecho del ticket es que el error de suma se
+muestre donde esta el problema, y el Readme ya tenia la razon escrita — "faltan
+$120,00" se arregla solo, "los montos no suman" manda a rehacer la cuenta a mano.
+El aviso **no se apaga** cuando el reparto cierra: cambia de texto, para que la
+ausencia de aviso nunca signifique "no se sabe". Los montos se suman en centavos
+y los porcentajes en centesimas de punto, nunca en floats, porque un formulario
+que avisara "faltan $0,00" cuando falta un centavo seria peor que no avisar.
+
+**El porcentaje tiene su propio parser** (`frontend/src/reparto.ts`), separado
+del de montos (`frontend/src/monto.ts`). Es la leccion de DOM-3 del backend: al
+reusar el parser de montos se hereda una regla ajena, la ambiguedad de los miles.
+En un monto "1.500" puede ser mil quinientos; en un porcentaje no, porque un
+porcentaje no llega a mil. Los dos modulos son **reimplementaciones deliberadas**
+de las reglas del dominio —el frontend es otro paquete y no importa
+`backend/app/domain/`— y los tests fijan las mismas reglas con los mismos casos.
+
+**El `422` del backend se pinta en el renglon que se envio.** El error llega con
+`field: "shares[1].percentage"`, y ese indice cuenta sobre **la lista que mando
+el formulario**, no sobre los integrantes del grupo: en partes iguales, o cuando
+un renglon queda vacio, esa lista tiene menos gente. Aplanarlo a un cartel al pie
+obligaria a revisar los cinco renglones para encontrar el que falla.
+
 **Tests del frontend:** Vitest con Testing Library sobre jsdom. El veredicto lo
 decide `frontend/scripts/correr-tests.sh` leyendo la salida, con los tres
 resultados del proyecto —pasa, falla y **no pude mirar**—, porque un `vitest
@@ -1092,7 +1116,7 @@ run` que no encuentra archivos que correr tambien puede terminar en 0 y un paso
 de CI que no corre nada se informaria verde.
 
 **Lo que todavia no esta:** Tailwind y shadcn/ui, que esta tabla promete para los
-estilos. Las pantallas de FE-1, FE-2 y FE-3 son **HTML sin estilar**, a proposito: la
+estilos. Las pantallas de FE-1 a FE-4 son **HTML sin estilar**, a proposito: la
 estructura y los estados estan resueltos y verificados por tests, y el estilo se
 aplica encima cuando haya mas pantallas sobre las que valga la pena definir un
 sistema. Es deuda declarada, no una pieza a medias escondida.
@@ -1162,7 +1186,7 @@ Agrupados por capa. Cada uno es una unidad entregable y verificable.
 | **FE-1** ✅ | Autenticacion y rutas protegidas | Sin parpadeo al recargar con sesion valida |
 | **FE-2** ✅ | Lista de grupos y alta de grupo | Estados de vacio, carga y error cubiertos |
 | **FE-3** ✅ | Vista de grupo con saldos | Signo legible sin depender solo del color |
-| **FE-4** | Formulario de gasto con los tres modos | El error de suma se muestra en el campo que corresponde |
+| **FE-4** ✅ | Formulario de gasto con los tres modos | El error de suma se muestra en el campo que corresponde |
 | **FE-5** | Flujo de borrador desde texto o imagen | Los campos de confianza baja requieren confirmacion explicita |
 | **FE-6** | Pantalla de cierre | Cada transferencia con alias copiable y accion de marcar como hecha |
 | **FE-7** | Responsive de 320 a 1920 px | Sin scroll horizontal en ningun ancho |

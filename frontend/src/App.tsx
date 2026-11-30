@@ -6,6 +6,7 @@ import { Entrar } from './paginas/Entrar'
 import { Registro } from './paginas/Registro'
 import { Grupos } from './paginas/Grupos'
 import { Grupo } from './paginas/Grupo'
+import { NuevoGasto } from './paginas/NuevoGasto'
 
 /**
  * El arbol de rutas.
@@ -30,6 +31,7 @@ export function App() {
           <Route element={<Cascara />}>
             <Route path="/" element={<Grupos />} />
             <Route path="/grupos/:id" element={<Grupo />} />
+            <Route path="/grupos/:id/gastos/nuevo" element={<NuevoGasto />} />
           </Route>
         </Route>
 
