@@ -21,10 +21,12 @@ frontend/dist
 # Lo que no sirve para correr
 .git
 .github
-**/tests
-**/*.spec.ts
-**/*.spec.tsx
 HANDOFF.md
+
+# Los tests **si** entran al contexto de build, y no es un olvido: `bin/test.ts`
+# importa `tests/bootstrap.js`, asi que sin ellos `node ace build` no compila —
+# medido, el job de la imagen del CI lo acuso en el primer push. A la imagen
+# final no llegan igual: la ultima etapa copia solo `build/`.
 *.md
 **/.vscode
 **/.idea
