@@ -13,6 +13,7 @@ import { existsSync } from 'node:fs'
 import { middleware } from '#start/kernel'
 
 const GroupsController = () => import('#controllers/groups_controller')
+const DraftsController = () => import('#controllers/drafts_controller')
 const AuthController = () => import('#controllers/auth_controller')
 const MembershipsController = () => import('#controllers/memberships_controller')
 const ExpensesController = () => import('#controllers/expenses_controller')
@@ -39,6 +40,14 @@ router
      * Grupos sin `:id`: todavia no hay grupo del que ser integrante, asi que
      * llevan `auth` y nada mas. No pueden entrar en el grupo de abajo.
      */
+    /**
+     * ING-2 — el borrador desde texto pegado. Lleva `auth` y nada mas: no toca
+     * ningun grupo (no persiste nada, ver el controlador), asi que no hay de
+     * que ser integrante. Entra a un grupo el gasto que el usuario confirme
+     * despues, por el `POST /expenses` de siempre.
+     */
+    router.post('/drafts/text', [DraftsController, 'desdeTexto']).use(middleware.auth())
+
     router.get('/groups', [GroupsController, 'index']).use(middleware.auth())
     router.post('/groups', [GroupsController, 'store']).use(middleware.auth())
 

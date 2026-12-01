@@ -223,12 +223,43 @@ Decisiones:
 - **Invariante**: la suma de las partes de un gasto es exactamente igual al monto
   del gasto. Se verifica en el dominio, antes de persistir.
 
-### 3.3 Y uno que quedo afuera
+### 3.3 Y uno a medio construir: la ingesta
 
-Habia un tercer nucleo: la extraccion de gastos con un LLM, con su manejo de
-fallas, sus niveles de confianza y su degradacion. **No esta implementado**, asi
-que no se describe aca. El diseño completo —que sigue siendo lo que se
-construiria— esta en la seccion 10, bajo "Ingesta", declarado como backlog.
+El tercer nucleo es la extraccion de un gasto desde texto con un LLM. **El
+modulo esta construido y testeado; lo que no esta verificado es el modelo.** La
+distincion no es un tecnicismo, asi que va completa:
+
+`app/ingesta/` es una tuberia de cinco pasos con el proveedor **inyectado**:
+
+1. **filtrar la entrada** (ING-7) — CBU, CVU, tarjeta (validada por Luhn) y
+   alias se enmascaran **antes** de que el texto salga del sistema;
+2. **llamar al proveedor** con una espera maxima de 15 s que no depende de que
+   el proveedor respete la señal de aborto;
+3. **filtrar la salida** — segunda pasada, porque un modelo puede inventar o
+   reconstruir un numero que la primera no reconocio;
+4. **parsear y validar** con Zod (ING-1) — `safeParse`, nunca una excepcion;
+5. **devolver siempre un resultado**: `extraerBorrador` no lanza.
+
+Ante timeout, 429, red caida, JSON invalido, respuesta que no cumple el esquema
+o falta de clave de API, la respuesta es **200 con `degradado: true` y un
+motivo**, nunca un 500 (ING-6): un fallo del modelo no es un fallo de la
+aplicacion, y la pantalla de carga manual queda utilizable.
+
+**Lo que esta medido:** 60 tests, con proveedor falso, sobre el filtro (incluidos
+los falsos positivos que no se pueden enmascarar), el esquema contra JSON hostil
+—markdown alrededor, truncado, monto como texto, monto con decimales, confianza
+faltante, fecha que no existe—, los seis motivos de degradacion y los diez
+mensajes bancarios de ING-2. Y 18 mutantes, todos acusados, entre ellos el que
+mueve el filtro de antes a despues de la llamada: es el que distingue "filtra"
+de "filtra **antes de que el dato viaje**", que es el ticket entero.
+
+**Lo que no esta medido, y por que:** que el modelo extraiga bien. Las respuestas
+de las fixtures estan **escritas a mano, no grabadas**, porque no hay clave de
+API. El unico test que lo probaria es `tests/functional/ingesta_contrato.spec.ts`
+y hoy esta salteado. Por eso la ingesta **no figura en las secciones 1 y 4**: la
+regla de este Readme es que ahi solo va lo que se puede demostrar en el deploy,
+y esto no se puede hasta que haya clave. El estado ticket por ticket esta en
+10.1.
 
 ---
 
@@ -362,6 +393,13 @@ graph TB
         GRP["Grupos<br/>integrantes · roles · alias"]
         EXP["Gastos<br/>alta · edicion · anulacion · reparto"]
         SET["Cierre<br/>saldos · plan · pagos"]
+        DRAFT["Ingesta<br/>borrador desde texto"]
+    end
+
+    subgraph Ingesta["app/ingesta/ — proveedor inyectado, no toca la base"]
+        FILTRO["Filtro sensible<br/>CBU · tarjeta · alias"]
+        ESQUEMA["Esquema Zod<br/>del borrador"]
+        PROV["Proveedor LLM<br/>interfaz · 15 s"]
     end
 
     subgraph Dominio["Dominio — sin framework, sin base"]
@@ -385,18 +423,34 @@ graph TB
     SPLIT --> MONEY
     MIN --> MONEY
 
+    SPA --> DRAFT
+    DRAFT --> FILTRO
+    DRAFT --> ESQUEMA
+    DRAFT --> PROV
+    ESQUEMA --> MONEY
+    PROV -.HTTP.-> LLM(("API del modelo<br/>sin clave hoy"))
+
     AUTH --> DB
     GRP --> DB
     EXP --> DB
     SET --> DB
 ```
 
-**Lo que este diagrama no tiene, y las entregas anteriores si:** el modulo de
-ingesta, el proveedor de LLM y el object storage para las imagenes. No estan
-porque no existen. El diseño de esa parte esta en la seccion 10, y la frontera
-que se dibujo para poder agregarla sigue siendo la misma: un modulo que recibe
-texto o imagen y devuelve un borrador validado, del que el resto del sistema no
-sabe nada.
+**Dos cosas del diagrama que son el diseño y no el dibujo.**
+
+**La ingesta no tiene una flecha a la base, y es a proposito.** Devuelve un
+borrador y se va; lo que lo convierte en gasto es el `POST /expenses` de siempre,
+con sus validaciones y sus invariantes. Asi "lo que el modelo devuelve y no
+valida no se persiste" (ING-1) no depende de que alguien se acuerde de no
+guardarlo: no hay con que. El modulo no importa ningun repositorio.
+
+**El proveedor es una interfaz y no una clase concreta.** Es lo unico que hace
+testeable algo no deterministico: los tests inyectan proveedores que contestan
+basura, que tardan para siempre, que devuelven 429 o que ignoran la señal de
+aborto. Nada de eso se puede provocar a voluntad contra una API de verdad.
+
+Lo que sigue sin existir es el **object storage** para las imagenes de tickets
+(ING-3), que es otra pieza y esta en la seccion 10.
 
 ### 5.2 Por que asi
 
@@ -410,11 +464,11 @@ puras: entran numeros, salen numeros. Esto no es purismo arquitectonico, es la
 decision que hace que la parte riesgosa del sistema sea testeable sin levantar nada.
 Es tambien donde va la mayor densidad de tests.
 
-**La frontera de la ingesta quedo dibujada aunque la ingesta no se construyo.**
-Iba a recibir texto o imagen y devolver un borrador validado contra un esquema,
-sin que el resto del sistema supiera que existe un LLM. Esa frontera es lo que
-hace que su ausencia no se note en ningun otro modulo: nada quedo a medias
-esperandola.
+**La frontera de la ingesta se dibujo antes de construirla, y aguanto.** Recibe
+texto y devuelve un borrador validado, sin que el resto del sistema sepa que
+existe un LLM: el endpoint de gastos no cambio ni una linea cuando la ingesta
+entro, y si manana no hubiera clave de API el producto funciona igual. Esa es la
+prueba de que la frontera estaba bien puesta y no es una capa de adorno.
 
 **Los saldos se calculan, no se almacenan.** Un saldo materializado es una fuente
 de verdad duplicada que se desincroniza. Con grupos de hasta 15 personas y gastos
@@ -586,8 +640,15 @@ sobre todo para los endpoints de ingesta, que son los caros y no existen.
 
 ### 5.7 Tests
 
-> Plantilla oficial 2.6. **450 tests** hoy: 166 de dominio, 49 de esquema, 103
-> de extremo a extremo y 132 del frontend. Corren en CI en cada push.
+> Plantilla oficial 2.6. **534 tests** hoy: 224 unitarios (166 de dominio y 58
+> de la ingesta), 49 de esquema, 108 de extremo a extremo, 132 del frontend y 21
+> en navegador (el recorrido completo, los siete anchos de FE-7 y las reglas AA
+> de FE-8). Corren en CI en cada push.
+>
+> Y **uno salteado, que se informa como salteado y no como verde**: el test de
+> contrato contra la API del modelo (`ingesta_contrato.spec.ts`), que necesita
+> `LLM_TEST=1` y una clave. Mientras no corra, la extraccion real no esta
+> verificada; ver 10.1.
 
 La densidad de tests no se reparte pareja. Va donde esta el riesgo:
 
@@ -804,6 +865,7 @@ responde es peor que una fila que falta.
 | `GET` | `/groups/{id}/balances` | Saldo neto por integrante |
 | `GET` | `/groups/{id}/settlement` | Plan minimo de transferencias |
 | `POST` | `/groups/{id}/payments` | Marca una transferencia como hecha |
+| `POST` | `/drafts/text` | ING-2 — borrador de gasto desde texto pegado. **Siempre 200**, con `degradado` y `motivo`; no persiste nada |
 
 ### Autenticacion (API-1)
 
@@ -1102,9 +1164,9 @@ contable, grupos de mas de 15 personas, app movil nativa, e integracion bancaria
 | Base de datos | PostgreSQL | Restricciones y triggers de verdad; es donde viven las invariantes de dinero |
 | Frontend | React 19 + TypeScript + Vite | Arranque instantaneo en desarrollo; el estandar de facto desde que Create React App quedo descontinuado |
 | Estilos | Tailwind CSS + shadcn/ui — **sin aplicar** | Elegido y no usado: las pantallas son HTML sin estilar. Deuda declarada, con el motivo mas abajo |
-| Validacion de la salida del LLM | Zod — **no instalado** | Era para la ingesta, que no se construyo. Sigue siendo la eleccion correcta por el motivo de siempre: VineJS valida la frontera HTTP y la salida de un modelo es otro problema |
+| Validacion de la salida del LLM | Zod — **en uso** (`app/ingesta/esquema_borrador.ts`) | VineJS valida la frontera HTTP y lanza, que es lo correcto ahi; esto parsea JSON que escribio un modelo y necesita un `safeParse` inspeccionable para poder degradar en vez de tirar un 500 |
 | Tests | Japa (el runner de Adonis) | Integracion y E2E sobre la app. El dominio es codigo puro: no depende del runner |
-| LLM | — | **No hay LLM en el producto.** La ingesta quedo afuera del alcance (seccion 10). Claude si se uso para construir el proyecto, que es otra cosa y esta en `Prompts.md` |
+| LLM | Anthropic (`app/ingesta/proveedor_anthropic.ts`), **sin clave configurada** | El modulo de ingesta esta construido y testeado con proveedor inyectado; sin `ANTHROPIC_API_KEY` el endpoint degrada con `motivo: "sin_proveedor"` y la carga manual sigue andando. **La extraccion contra un modelo de verdad no esta verificada**: ver 10.1 |
 | Despliegue | Contenedor + Postgres gestionado (Neon) | Una imagen con el frontend adentro: un solo servicio, cero CORS. El CI la construye y la arranca en cada push |
 
 **Por que este stack y no otro.** Es el mismo que usa FlowSync, el proyecto sobre
@@ -1259,12 +1321,13 @@ ruta HTTP levantada.
 Agrupados por capa. Cada uno es una unidad entregable y verificable, y el ✅
 significa **hecho y con tests**, no "casi".
 
-Esta seccion es tambien donde vive lo que **no** se construyo, con su diseño
-completo: la ingesta entera, las invitaciones por token y las pantallas que
-faltan (editar un gasto, el listado del historial, el responsive y la
-accesibilidad). Un backlog con tickets pendientes es el estado normal de un proyecto; lo
-que baja puntos es una seccion que describa como funcion algo que no responde,
-y por eso nada de lo de aca aparece en las secciones 1 a 4.
+Esta seccion es tambien donde vive lo que no esta terminado, con su diseño
+completo: **el nucleo de la ingesta, que si esta construido pero no se puede
+demostrar** (10.1), las invitaciones por token y las pantallas que faltan
+(editar un gasto, el listado del historial). Un backlog con tickets pendientes
+es el estado normal de un proyecto; lo que baja puntos es una seccion que
+describa como funcion algo que no responde, y por eso nada de lo de aca aparece
+en las secciones 1 a 4.
 
 ### Dominio (sin dependencias de infraestructura)
 
@@ -1339,13 +1402,30 @@ Y los tickets:
 
 | ID | Titulo | Criterio de hecho |
 |---|---|---|
-| **ING-1** | Esquema Zod del borrador y su contrato | Salida del LLM que no valida se rechaza sin persistir nada |
-| **ING-2** | Extraccion desde texto pegado | 10 mensajes bancarios de prueba extraidos correctamente |
+| **ING-1** ✅ | Esquema Zod del borrador y su contrato | `app/ingesta/esquema_borrador.ts`. Lo que no valida no se persiste **por construccion**: el modulo no importa ningun repositorio, no hay con que guardar. 20 tests contra JSON hostil |
+| **ING-2** 🟡 | Extraccion desde texto pegado | La tuberia y el endpoint `POST /drafts/text` estan, con los 10 mensajes pasando. **Falta lo que no se puede fingir**: que un modelo de verdad los extraiga. Las respuestas de las fixtures estan escritas a mano, no grabadas |
 | **ING-3** | Extraccion desde imagen de ticket | Carga, extraccion y borrado al cerrar el borrador |
-| **ING-4** | Niveles de confianza por campo | Los campos de confianza baja llegan marcados a la UI |
+| **ING-4** 🟡 | Niveles de confianza por campo | El esquema **exige** `{valor, confianza}` por campo y el prompt la pide con criterio explicito. Falta la regla determinista (si el monto no esta textualmente en la entrada, la confianza baja) y la pantalla que las marque |
 | **ING-5** | Sugerencia de participantes por historial | Propone el reparto mas frecuente para ese tipo de gasto en ese grupo |
-| **ING-6** | Degradacion ante fallo o timeout | Timeout de 15s; el formulario manual queda utilizable con lo extraido |
-| **ING-7** | Filtro de datos sensibles | Patrones de CBU/CVU/tarjeta se descartan antes de persistir el borrador |
+| **ING-6** ✅ | Degradacion ante fallo o timeout | Espera maxima de 15 s por carrera y no por confianza en el proveedor; seis motivos distintos; **siempre 200**. `extraerBorrador` no lanza, y hay un test dedicado a esa afirmacion porque el controlador la da por cierta |
+| **ING-7** ✅ | Filtro de datos sensibles | CBU/CVU (22 digitos), tarjeta (validada por **Luhn**) y alias detras de su palabra clave. Corre **dos veces, y la primera antes de llamar al modelo**; 15 tests, la mitad de ellos de lo que no se puede enmascarar |
+
+#### 10.1 Por que la ingesta no esta en las secciones 1 a 4
+
+Porque **no se puede demostrar en el deploy**, y la regla de este Readme es que
+ahi solo va lo que se puede mostrar funcionando en 30 segundos.
+
+Lo que falta es una sola cosa: **una clave de API**. Sin `ANTHROPIC_API_KEY` el
+endpoint contesta 200 con `motivo: "sin_proveedor"` —que es el comportamiento
+correcto de ING-6 y esta testeado— pero no extrae nada. Con clave, lo que
+quedaria por verificar antes de prometerlo es el test de contrato
+(`LLM_TEST=1 node ace test functional --files=ingesta_contrato`), que es el unico
+que mide al modelo y no a la tuberia.
+
+Y faltaria FE-5: la pantalla donde el borrador se revisa y los campos de
+confianza baja no se guardan sin confirmacion explicita. Un endpoint que extrae
+sin pantalla que lo use no es una funcion del producto; es una pieza. Por eso
+figura como pieza.
 
 ### Frontend
 

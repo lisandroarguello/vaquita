@@ -47,4 +47,20 @@ export default await Env.create(new URL('../', import.meta.url), {
   | para que la contrasena real no viva en el repositorio.
   */
   SEED_PASSWORD: Env.schema.string.optional(),
+
+  /*
+  |----------------------------------------------------------
+  | La ingesta (ING-1 a ING-7)
+  |----------------------------------------------------------
+  |
+  | Las tres opcionales, y la clave sobre todo: **sin clave la aplicacion
+  | arranca igual** y la ingesta degrada con motivo `sin_proveedor` (ING-6). Si
+  | fuera obligatoria, un entorno sin ingesta no pasaria la validacion y el
+  | servicio no levantaria por una funcion que ni se usa.
+  |
+  | `LLM_MODELO` tiene default en el codigo y no aca, para que el default este
+  | al lado de donde se usa.
+  */
+  ANTHROPIC_API_KEY: Env.schema.string.optional(),
+  LLM_MODELO: Env.schema.string.optional(),
 })
