@@ -58,7 +58,7 @@ tiene esa seccion.
 | **0.1 Nombre completo del alumno** | Lisandro Arguello |
 | **0.2 Nombre del proyecto** | Vaquita |
 | **0.3 Descripcion breve** | Gastos compartidos entre grupos chicos. Dado el saldo neto de cada integrante, calcula el conjunto minimo de transferencias que deja a todos en cero. No mueve dinero: emite instrucciones de pago. |
-| **0.4 URL del proyecto** | **Todavia no desplegado.** La imagen, la configuracion y las migraciones estan listas y el CI las verifica en cada push (seccion 5.5); falta crear las cuentas y desplegar. |
+| **0.4 URL del proyecto** | **https://vaquita-production.up.railway.app** — servicio unico en Railway (imagen del `Dockerfile` de la raiz), base en Neon. Credenciales de prueba en la seccion 11. |
 | **0.5 URL del repositorio** | https://github.com/lisandroarguello/vaquita — publico |
 | **Programa** | LIDR AI4Devs — cohorte 2026/08 |
 | **Entrega** | Final |
@@ -536,6 +536,21 @@ unico archivo que no corre nunca en desarrollo, y un deploy que falla al
 construir se descubre siempre en el peor momento. El job verifica tres cosas: que
 la imagen se construya, que `GET /api/v1/health` conteste adentro del
 contenedor, y que `public/index.html` viaje **dentro** de la imagen.
+
+**Lo que el despliegue real enseno, que no estaba escrito.** Dos cosas, las dos
+medidas contra el servicio publicado:
+
+- **El puerto del dominio tiene que coincidir con el que la plataforma inyecta.**
+  Railway inyecta `PORT=8080` y el proceso escucha ahi, correctamente; pero el
+  dominio se habia creado apuntando a 3333 y todo contestaba **502** con la
+  aplicacion sana y el log diciendo `started HTTP server on 0.0.0.0:8080`. No es
+  un error de la aplicacion: es el enrutador de la plataforma mandando el
+  trafico a un puerto donde no hay nadie.
+- **La rama no es la que uno cree.** El repositorio tiene `main` como rama por
+  omision y el trabajo vive en `finalproject-la`; el primer build analizo `main`
+  —tres archivos, ningun `package.json`— y fallo antes de mirar el `Dockerfile`.
+  El mensaje hablaba de lenguajes no soportados, que no tiene nada que ver con
+  la causa.
 
 (La ingesta no se construyo, asi que no hay subida de archivos ni object storage:
 quedo escrito en la seccion 10 que las imagenes irian ahi y no al disco de la
@@ -1359,6 +1374,26 @@ Y los tickets:
 
 ## 11. Como correr el proyecto
 
+### Entrar al sistema desplegado
+
+**https://vaquita-production.up.railway.app**
+
+| Entrar con | Contrasena |
+| --- | --- |
+| `ana@vaquita.example` | `vaquita-demo-fc7de1` |
+
+Las otras cinco cuentas del grupo de prueba son `javier@`, `sol@`, `tomas@`,
+`lucia@` y `nico@vaquita.example`, con la misma contrasena. Ana es la
+administradora del grupo **Viaje a Bariloche**, que llega con cinco gastos
+cargados y los saldos sin cerrar: el cierre se pide desde la pantalla del grupo.
+
+No es un secreto que se filtra: son seis cuentas con datos generados en una base
+descartable, creadas por `database/seeders/grupo_de_prueba_seeder.ts`, y la
+contrasena sale de `SEED_PASSWORD` en el panel para que el valor publicado no
+quede escrito en el repositorio. Tomas no tiene alias de cobro **a proposito**,
+para que se vea que la pantalla de cierre pide el que falta en vez de ocultar la
+transferencia.
+
 > Clonar, copiar `.env.example` a `.env` y correr los comandos de abajo alcanza
 > para tener el sistema entero andando con datos de prueba: la base, la API y las
 > cinco pantallas. El recorrido completo —crear el grupo, sumar gente, cargar
@@ -1419,7 +1454,9 @@ el que importa:
    `LOG_LEVEL=info` y `SEED_PASSWORD` con la contrasena que el README publica.
    El `PORT` lo inyecta la plataforma: no se fija a mano.
 3. El build sale de `railway.json`, que usa el `Dockerfile` de la raiz y corre
-   `node ace migration:run --force` **antes** de arrancar, no en el arranque.
+   `node ace migration:run --force` **antes** de arrancar, no en el arranque. El
+   servicio tiene que apuntar a la rama `finalproject-la`, **no** a la rama por
+   omision del repositorio, y el dominio al puerto que la plataforma inyecta.
 4. Las credenciales de prueba, una sola vez y a mano:
    `node ace db:seed --files database/seeders/grupo_de_prueba_seeder.js`. No va
    en el arranque automatico: es idempotente, pero borra y recrea el grupo, y un
