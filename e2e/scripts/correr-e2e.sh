@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 #
-# El recorrido completo por navegador (QA-4), con los tres veredictos del
+# Lo que se mide en un navegador de verdad, con los tres veredictos del
 # proyecto: pasa, falla y **no pude mirar**.
+#
+# Son tres specs y no uno: el recorrido completo (QA-4), los anchos de 320 a
+# 1920 (FE-7) y las reglas AA mas el teclado (FE-8). Van juntos aca porque los
+# tres necesitan lo mismo —el bundle construido adentro de `backend/public` y el
+# servicio unico levantado— y levantar eso tres veces cuesta mas que correrlos.
 #
 # El tercero es el que justifica este archivo. Un E2E tiene cuatro formas de no
 # correr y salir en verde: que no encuentre el spec, que el bundle no este
@@ -44,7 +49,7 @@ else
 fi
 
 destino="${VAQUITA_URL:-http://localhost:$puerto}"
-echo "==> Recorriendo $destino"
+echo "==> Recorriendo y midiendo $destino"
 
 salida="$(cd "$aqui" && npx playwright test "${@:2}" 2>&1)"
 echo "$salida"
@@ -69,13 +74,13 @@ if [[ -z "$resumen" ]]; then
   no_pude_mirar "no hay linea de resumen en la salida de Playwright"
 fi
 if grep -qE "[0-9]+ (failed|flaky)" <<<"$resumen"; then
-  echo "VEREDICTO: FALLA el recorrido ($resumen)"
+  echo "VEREDICTO: FALLA algo en el navegador ($resumen)"
   exit 1
 fi
 if grep -qE "^ *0 passed" <<<"$resumen"; then
   no_pude_mirar "cero tests ejecutados ($resumen)"
 fi
 
-echo "VEREDICTO: PASA el recorrido completo ($resumen)"
+echo "VEREDICTO: PASAN el recorrido y los chequeos de pantalla ($resumen)"
 echo "Video y capturas: e2e/resultados/ y e2e/capturas/"
 exit 0

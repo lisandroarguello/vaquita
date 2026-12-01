@@ -2,12 +2,14 @@
   "name": "vaquita-e2e",
   "private": true,
   "type": "module",
-  "description": "QA-4 por navegador: el recorrido completo contra el servicio unico.",
+  "description": "Lo que se mide en un navegador: el recorrido completo (QA-4), los anchos (FE-7) y las reglas AA mas el teclado (FE-8), contra el servicio unico.",
   "scripts": {
     "test": "playwright test",
     "navegadores": "playwright install chromium --with-deps"
   },
   "devDependencies": {
-    "@playwright/test": "^1.50.0"
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.50.0",
+    "axe-core": "^4.14.1"
   }
 }

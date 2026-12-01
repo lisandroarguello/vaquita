@@ -1357,9 +1357,25 @@ Y los tickets:
 | **FE-4** ✅ | Formulario de gasto con los tres modos | El error de suma se muestra en el campo que corresponde |
 | **FE-5** | Flujo de borrador desde texto o imagen | Los campos de confianza baja requieren confirmacion explicita |
 | **FE-6** ✅ | Pantalla de cierre | Cada transferencia con alias copiable y accion de marcar como hecha |
-| **FE-7** | Responsive de 320 a 1920 px | Sin scroll horizontal en ningun ancho |
+| **FE-7** ✅ | Responsive de 320 a 1920 px | Medido, no revisado a ojo: `e2e/tests/responsive.spec.ts` compara `scrollWidth` con `clientWidth` en las 6 pantallas a 7 anchos (320, 360, 390, 768, 1024, 1440, 1920) |
 | **FE-9** ✅ | Sumar un integrante desde la pantalla del grupo | Solo para administradores; los cuatro errores del endpoint tratados como cuatro cosas distintas, y el `404` de "ese mail no tiene cuenta" sin confundirlo con el de "este grupo no esta disponible" |
-| **FE-8** | Accesibilidad | Contraste AA; navegable por teclado; estados anunciados |
+| **FE-8** ✅ | Accesibilidad | Las tres cosas con tres instrumentos distintos en `e2e/tests/accesibilidad.spec.ts`: axe-core con el perfil AA sobre las 6 pantallas a 1280 y a 320 px, el recorrido de Tab tabulando de verdad, y el error de login llegando en un `role="alert"` |
+
+**Lo que FE-7 y FE-8 significan hoy, y lo que no.** Las dos pasaron en la primera
+corrida, y conviene decir por que antes de que se lea como merito: las pantallas
+son **HTML semantico sin una sola linea de CSS** (la deuda de Tailwind que la
+seccion 2 declara). Sin anchos fijos nada puede desbordar, y con los colores por
+omision del navegador el contraste es negro sobre blanco. El valor de estos dos
+specs no esta en el verde de hoy: esta en que son la red para cuando el estilo
+entre. Que la red funciona esta medido con seis mutantes —un `width: 2000px`, una
+etiqueta desapareada, el `role="alert"` sacado, un `tabIndex={-1}`, un gris
+`#bdbdbd` sobre blanco y una pantalla que no se dibuja— y los seis se acusan.
+
+Y el limite, que tambien hay que escribirlo: **axe-core encuentra del orden de un
+tercio de los problemas reales de accesibilidad**. Un verde en FE-8 dice "ninguna
+regla automatizable se rompe", no "accesible". El orden de lectura con un lector
+de pantalla real y el sentido de los textos alternativos **no los mide nadie en
+este proyecto**.
 
 ### Calidad y entrega
 

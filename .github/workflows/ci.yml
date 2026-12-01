@@ -202,7 +202,7 @@ jobs:
   # del proyecto: un E2E tiene cuatro formas de no correr y salir en verde (sin
   # spec, sin bundle, sin servidor, sin navegador) y las cuatro terminan en 2.
   recorrido:
-    name: recorrido completo por navegador
+    name: recorrido, anchos y accesibilidad (navegador)
     runs-on: ubuntu-latest
 
     services:
@@ -266,7 +266,10 @@ jobs:
         run: npx playwright install chromium --with-deps
         working-directory: e2e
 
-      - name: El recorrido
+      # Un solo paso para los tres specs (QA-4, FE-7 y FE-8): comparten el
+      # bundle y el servidor, y el envoltorio ya distingue "falla" de "no pude
+      # mirar" para los tres.
+      - name: El recorrido, los anchos y las reglas AA
         run: bash scripts/correr-e2e.sh
         working-directory: e2e
 
