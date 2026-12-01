@@ -245,13 +245,20 @@ o falta de clave de API, la respuesta es **200 con `degradado: true` y un
 motivo**, nunca un 500 (ING-6): un fallo del modelo no es un fallo de la
 aplicacion, y la pantalla de carga manual queda utilizable.
 
-**Lo que esta medido:** 60 tests, con proveedor falso, sobre el filtro (incluidos
+A eso se suma un sexto paso que no depende del modelo: **la regla determinista de
+ING-4**. Si el monto no aparece textualmente en la entrada, la confianza del
+monto baja a `baja` aunque el modelo haya dicho `alta`. Solo baja, nunca sube: el
+que leyo el texto completo fue el modelo. Y se compara contra el texto
+**filtrado**, el que el modelo vio, no contra el original.
+
+**Lo que esta medido:** 77 tests, con proveedor falso, sobre el filtro (incluidos
 los falsos positivos que no se pueden enmascarar), el esquema contra JSON hostil
 —markdown alrededor, truncado, monto como texto, monto con decimales, confianza
-faltante, fecha que no existe—, los seis motivos de degradacion y los diez
-mensajes bancarios de ING-2. Y 18 mutantes, todos acusados, entre ellos el que
-mueve el filtro de antes a despues de la llamada: es el que distingue "filtra"
-de "filtra **antes de que el dato viaje**", que es el ticket entero.
+faltante, fecha que no existe—, los seis motivos de degradacion, la regla de
+confianza y los diez mensajes bancarios de ING-2. Y 24 mutantes, todos acusados,
+entre ellos el que mueve el filtro de antes a despues de la llamada —el que
+distingue "filtra" de "filtra **antes de que el dato viaje**", que es el ticket
+entero— y el que deja la regla de confianza escrita pero sin enchufar.
 
 **Lo que no esta medido, y por que:** que el modelo extraiga bien. Las respuestas
 de las fixtures estan **escritas a mano, no grabadas**, porque no hay clave de
@@ -640,7 +647,7 @@ sobre todo para los endpoints de ingesta, que son los caros y no existen.
 
 ### 5.7 Tests
 
-> Plantilla oficial 2.6. **534 tests** hoy: 224 unitarios (166 de dominio y 58
+> Plantilla oficial 2.6. **553 tests** hoy: 243 unitarios (166 de dominio y 77
 > de la ingesta), 49 de esquema, 108 de extremo a extremo, 132 del frontend y 21
 > en navegador (el recorrido completo, los siete anchos de FE-7 y las reglas AA
 > de FE-8). Corren en CI en cada push.
@@ -1405,7 +1412,7 @@ Y los tickets:
 | **ING-1** ✅ | Esquema Zod del borrador y su contrato | `app/ingesta/esquema_borrador.ts`. Lo que no valida no se persiste **por construccion**: el modulo no importa ningun repositorio, no hay con que guardar. 20 tests contra JSON hostil |
 | **ING-2** 🟡 | Extraccion desde texto pegado | La tuberia y el endpoint `POST /drafts/text` estan, con los 10 mensajes pasando. **Falta lo que no se puede fingir**: que un modelo de verdad los extraiga. Las respuestas de las fixtures estan escritas a mano, no grabadas |
 | **ING-3** | Extraccion desde imagen de ticket | Carga, extraccion y borrado al cerrar el borrador |
-| **ING-4** 🟡 | Niveles de confianza por campo | El esquema **exige** `{valor, confianza}` por campo y el prompt la pide con criterio explicito. Falta la regla determinista (si el monto no esta textualmente en la entrada, la confianza baja) y la pantalla que las marque |
+| **ING-4** 🟡 | Niveles de confianza por campo | El esquema **exige** `{valor, confianza}` por campo, el prompt la pide con criterio explicito, y encima va una **regla determinista que no le pregunta al modelo**: si el monto no aparece textualmente en la entrada, la confianza baja a `baja` aunque el modelo diga `alta` (`app/ingesta/confianza.ts`, 15 tests, 6 mutantes). Falta la pantalla que las marque, que es FE-5 |
 | **ING-5** | Sugerencia de participantes por historial | Propone el reparto mas frecuente para ese tipo de gasto en ese grupo |
 | **ING-6** ✅ | Degradacion ante fallo o timeout | Espera maxima de 15 s por carrera y no por confianza en el proveedor; seis motivos distintos; **siempre 200**. `extraerBorrador` no lanza, y hay un test dedicado a esa afirmacion porque el controlador la da por cierta |
 | **ING-7** ✅ | Filtro de datos sensibles | CBU/CVU (22 digitos), tarjeta (validada por **Luhn**) y alias detras de su palabra clave. Corre **dos veces, y la primera antes de llamar al modelo**; 15 tests, la mitad de ellos de lo que no se puede enmascarar |

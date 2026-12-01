@@ -1,6 +1,7 @@
 import { filtrarSensible } from './filtro_sensible.js'
 import { parsearBorrador } from './esquema_borrador.js'
 import { armarPedido } from './prompt_borrador.js'
+import { bajarConfianzaSiElMontoNoEsta } from './confianza.js'
 import type { BorradorDeGasto, MotivoDeRechazo } from './esquema_borrador.js'
 import type { Hallazgo } from './filtro_sensible.js'
 import type { ProveedorDeLlm } from './proveedor.js'
@@ -119,5 +120,16 @@ export async function extraerBorrador(
     return { borrador: null, degradado: true, motivo: parseado.motivo, hallazgos: todos }
   }
 
-  return { borrador: parseado.borrador, degradado: false, hallazgos: todos }
+  /**
+   * ING-4, el ultimo paso: la regla determinista sobre la confianza del monto.
+   *
+   * Se compara contra `limpio` —el texto **filtrado**, el que vio el modelo— y
+   * no contra el original. Si se comparara contra el original, un monto que el
+   * filtro enmascaro podria contar como "textualmente presente" para un modelo
+   * que nunca lo vio, y la confianza quedaria alta por un dato que no estuvo en
+   * la entrada de la llamada.
+   */
+  const conConfianzaAjustada = bajarConfianzaSiElMontoNoEsta(parseado.borrador, limpio)
+
+  return { borrador: conConfianzaAjustada, degradado: false, hallazgos: todos }
 }

@@ -97,6 +97,72 @@ test.group('ING-7 | el filtro corre a los dos lados de la llamada', () => {
   })
 })
 
+test.group('ING-4 | la regla determinista corre dentro de la tuberia', () => {
+  test('el modelo dice alta, el monto no esta en el texto, vuelve baja', async ({ assert }) => {
+    /**
+     * La regla esta testeada aparte en `confianza_del_monto.spec.ts`. Lo que se
+     * verifica aca es lo otro, que ningun test de esa funcion puede ver: que
+     * **este enchufada**. Una regla correcta que nadie llama es el bug que no
+     * deja rastro.
+     */
+    const { proveedor } = proveedorQueContesta(RESPUESTA_VALIDA) // dice 1.545.000 y "alta"
+    const r = await extraerBorrador('un gasto del finde, no digo cuanto', proveedor)
+    assert.isFalse(r.degradado)
+    assert.equal(r.borrador?.monto_cents.confianza, 'baja')
+  })
+
+  test('con el monto en el texto, la confianza del modelo se respeta', async ({ assert }) => {
+    const { proveedor } = proveedorQueContesta(RESPUESTA_VALIDA)
+    const r = await extraerBorrador('Compre en el super $ 15.450,00', proveedor)
+    assert.equal(r.borrador?.monto_cents.confianza, 'alta')
+  })
+
+  test('se compara contra el texto filtrado y no contra el original', async ({ assert }) => {
+    /**
+     * El numero esta en la entrada **adentro de lo que el filtro enmascara**:
+     * `15450.ana` es un alias y se va como `[alias]`. Entonces el modelo nunca
+     * vio ese 15450, y que la confianza quede "alta" por un numero que no
+     * estuvo en el pedido seria mentir sobre de donde salio el dato. Comparando
+     * contra el texto filtrado, baja.
+     *
+     * (El primer intento de este test usaba el CBU, suponiendo que el monto
+     * podia coincidir con un pedazo de sus 22 digitos. No: el CBU entra como un
+     * solo numero de 22 cifras y la regla lo descarta por largo, asi que el test
+     * no distinguia nada. Medido antes de cambiar el codigo.)
+     */
+    const { proveedor } = proveedorQueContesta(RESPUESTA_VALIDA) // 1.545.000, "alta"
+    const r = await extraerBorrador('transferi al alias 15450.ana por el asado', proveedor)
+    assert.isFalse(r.degradado)
+    assert.equal(r.borrador?.monto_cents.confianza, 'baja')
+  })
+
+  test('un monto de 13 cifras en la respuesta degrada en vez de colarse', async ({ assert }) => {
+    /**
+     * Un efecto medido del orden de la tuberia, que conviene tener fijado: la
+     * segunda pasada del filtro corre sobre el **texto** de la respuesta, antes
+     * de parsearlo. Un monto de 13 a 19 digitos que pase Luhn tiene la forma de
+     * una tarjeta, y el filtro lo reemplaza por `[tarjeta]` dejando un JSON que
+     * ya no es JSON: la ingesta degrada con `no_es_json`.
+     *
+     * Se deja asi a proposito. Lo contrario —parsear antes de filtrar, o
+     * excluir los numeros que estan en campos numericos— seria mas preciso y
+     * abriria el camino a que un numero sensible llegue al borrador. El costo es
+     * que un gasto de mas de diez mil millones de pesos no se puede ingerir por
+     * texto, y es un costo que no le pasa a nadie.
+     */
+    const enorme = JSON.stringify({
+      descripcion: { valor: 'Transferencia', confianza: 'alta' },
+      monto_cents: { valor: 1_700_099_220_000, confianza: 'alta' },
+      fecha: null,
+      pagador: null,
+    })
+    const { proveedor } = proveedorQueContesta(enorme)
+    const r = await extraerBorrador('un numero enorme', proveedor)
+    assert.isTrue(r.degradado)
+    assert.equal(r.motivo, 'no_es_json')
+  })
+})
+
 test.group('ING-6 | ninguna falla del modelo es una falla de la aplicacion', () => {
   test('timeout: no espera para siempre, degrada y dice por que', async ({ assert }) => {
     const nuncaContesta: ProveedorDeLlm = {
