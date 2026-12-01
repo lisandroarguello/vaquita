@@ -189,3 +189,98 @@ jobs:
       # del deploy que el build del frontend no garantiza por si solo.
       - name: El frontend viaja en la imagen
         run: docker run --rm --entrypoint sh vaquita:ci -c 'test -f public/index.html && test -d public/assets'
+
+  # QA-4 por navegador: el recorrido completo contra el servicio unico.
+  #
+  # Es el unico job que prueba las tres capas juntas —dominio, API y pantallas—
+  # contra lo que de verdad se despliega: el frontend construido dentro de
+  # `backend/public` y servido por Adonis. Si el bundle no esta donde el backend
+  # lo busca, o la ruta comodin no devuelve `index.html`, se ve aca y en ningun
+  # otro lado.
+  #
+  # El veredicto lo decide `e2e/scripts/correr-e2e.sh`, con los tres resultados
+  # del proyecto: un E2E tiene cuatro formas de no correr y salir en verde (sin
+  # spec, sin bundle, sin servidor, sin navegador) y las cuatro terminan en 2.
+  recorrido:
+    name: recorrido completo por navegador
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: vaquita
+          POSTGRES_PASSWORD: vaquita
+          POSTGRES_DB: vaquita
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vaquita -d vaquita"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      TZ: UTC
+      # `development` y no `test`: en `test`, Adonis no sirve los estaticos de
+      # la misma forma y el recorrido correria contra algo que no es lo que se
+      # despliega. La base es una comun, no la de los tests, porque este
+      # recorrido escribe datos de verdad y no vacia tablas.
+      NODE_ENV: development
+      PORT: 3333
+      HOST: localhost
+      LOG_LEVEL: warn
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USER: vaquita
+      DB_PASSWORD: vaquita
+      DB_DATABASE: vaquita
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
+      - name: Dependencias del backend
+        run: npm ci
+        working-directory: backend
+
+      - name: Dependencias del frontend
+        run: npm ci
+        working-directory: frontend
+
+      - name: Dependencias del recorrido
+        run: npm ci
+        working-directory: e2e
+
+      - name: APP_KEY de un solo uso
+        run: echo "APP_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+
+      - name: Migraciones
+        run: node ace migration:run --force
+        working-directory: backend
+
+      - name: El navegador
+        run: npx playwright install chromium --with-deps
+        working-directory: e2e
+
+      - name: El recorrido
+        run: bash scripts/correr-e2e.sh
+        working-directory: e2e
+
+      # El video y las capturas quedan descargables: son la evidencia de la
+      # entrega (el video de 2-3 minutos y las capturas de la seccion 1.3), y
+      # tambien lo primero que se mira cuando el recorrido falla.
+      - name: Guardar el video, las capturas y el informe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: recorrido
+          path: |
+            e2e/capturas/
+            e2e/resultados/
+            e2e/informe/
+          retention-days: 14
+          if-no-files-found: warn

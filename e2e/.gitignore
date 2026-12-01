@@ -1,0 +1,11 @@
+node_modules
+
+# El resultado de cada corrida, no el codigo: el video, el trace y el informe
+# HTML se regeneran corriendo el recorrido, y pesan.
+resultados/
+informe/
+servidor.log
+
+# Las capturas tambien se regeneran. Las que vayan al Readme se eligen a mano y
+# se copian a docs/, para que una corrida no las cambie sin que nadie lo pida.
+capturas/

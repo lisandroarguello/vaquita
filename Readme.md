@@ -138,8 +138,10 @@ y el contador que dice cuantas se ahorraron.
 
 ### 2.1 Diseño y experiencia de usuario
 
-> Plantilla oficial 1.3. Las capturas y el video se agregan sobre el despliegue;
-> lo que sigue son las pantallas que existen, no un recorrido comprometido.
+> Plantilla oficial 1.3. Las capturas de abajo **las saca el recorrido completo
+> mientras corre** (`e2e/tests/recorrido.spec.ts`): son la aplicacion de verdad
+> en el momento en que el test pasa por esa pantalla, no un montaje. El video del
+> recorrido sale de la misma corrida y queda como artefacto del CI.
 
 Seis pantallas, y ninguna mas:
 
@@ -155,6 +157,15 @@ Seis pantallas, y ninguna mas:
 5. **El cierre**: el plan minimo de transferencias, cada una con el alias de
    cobro listo para copiar, el contador de las que se ahorran y el boton para
    marcarlas como hechas.
+
+| | |
+|---|---|
+| ![Tus grupos, vacio](docs/capturas/01-tus-grupos-vacio.png) | ![El grupo con dos integrantes](docs/capturas/02-grupo-con-dos-integrantes.png) |
+| **Tus grupos**, recien creada la cuenta. "No tenes grupos" es un mensaje distinto de "no pudimos traerlos". | **El grupo**, despues de sumar a Bruno por mail. El formulario de alta solo lo ve un administrador. |
+| ![Un gasto con montos exactos](docs/capturas/03-gasto-con-montos-exactos.png) | ![Los saldos del grupo](docs/capturas/04-saldos-del-grupo.png) |
+| **Cargar un gasto** con montos exactos, y la cuenta en vivo diciendo que el reparto cierra. | **Los saldos**: el signo en palabras, y el monto en valor absoluto. |
+| ![El plan de cierre](docs/capturas/05-plan-de-cierre.png) | ![El grupo saldado](docs/capturas/06-grupo-saldado.png) |
+| **El cierre**: una transferencia donde el plan a mano haria dos, con el alias listo para copiar. | Marcada como hecha, **no queda nada que transferir**. |
 
 La decision de experiencia que ordena el resto: **cargar un gasto tiene que
 costar menos que no cargarlo.** Si cargar es friccion, el grupo abandona a los
@@ -463,6 +474,10 @@ vaquita/
 │  ├─ scripts/correr-suite.sh El veredicto se lee de la salida, no del exit code
 │  ├─ start/routes.ts         Que URL responde a que accion
 │  └─ tests/                  Japa: unit, database, functional
+├─ e2e/                       Playwright: el recorrido completo por navegador
+│  ├─ tests/recorrido.spec.ts El unico caso, de registrarse a cerrar la vaquita
+│  └─ scripts/correr-e2e.sh   Construye, levanta y decide el veredicto
+├─ docs/capturas/             Las imagenes de 1.3, sacadas por ese recorrido
 └─ frontend/                  React 19 + Vite
    ├─ src/api/                Un modulo por recurso; los nombres crudos del HTTP
    ├─ src/auth/               Token en memoria + localStorage, y el gate de sesion
@@ -574,8 +589,20 @@ grupos donde el residuo cae siempre en la misma persona, importes negativos.
 haga lo que dice, y que el calculo de saldos sobre datos reales coincida con el
 del dominio puro.
 
-**E2E, un recorrido.** Crear grupo, cargar tres gastos con repartos distintos,
-pedir el cierre y verificar la lista de transferencias.
+**E2E, un recorrido, y dos veces.** Por API
+(`backend/tests/functional/recorrido_completo.spec.ts`) y **por navegador**
+(`e2e/tests/recorrido.spec.ts`, Playwright): registrarse, crear el grupo, sumar
+a alguien por mail, cargar un gasto con cada modo de division, ver los saldos
+sumando cero, pedir el cierre y marcar una transferencia como hecha.
+
+El de navegador corre contra el **servicio unico** —el frontend construido
+dentro de `backend/public` y servido por Adonis—, no contra el servidor de
+desarrollo de Vite. Es la unica prueba que mira lo que de verdad se despliega:
+que el bundle este donde el backend lo busca, que la ruta comodin devuelva
+`index.html` y que no haya dos origenes. Un solo caso y largo, porque lo que se
+verifica es el recorrido: partirlo en seis obligaria a recrear el grupo en cada
+uno y ninguno probaria que el estado se arrastra bien de una pantalla a la
+siguiente.
 
 **Del frontend, sobre jsdom.** Lo que se verifica no es que la pantalla se
 dibuje, sino lo que no puede pasar: que un plan a medias no se muestre, que un
@@ -1326,7 +1353,7 @@ Y los tickets:
 | **QA-1** ✅ | Tests de propiedad sobre el minimizador | ~1.400 casos generados por corrida: 400 contra la enumeracion de particiones (el optimo de verdad, no el que sale del mismo algoritmo) y 1.000 contra el verificador de DOM-7. El criterio original decia 10.000: el numero redondo no agregaba casos distintos, y el oraculo importa mas que la cantidad |
 | **QA-2** ✅ | CI con lint, tipos y tests | La rama no mergea en rojo — `.github/workflows/ci.yml`, con Postgres 17 de servicio y el veredicto leido de la salida |
 | **QA-3** ✅ | `.env.example` y documentacion de arranque | Clonar y levantar en limpio siguiendo solo el README |
-| **QA-4** | Recorrido end-to-end del caso principal | **A nivel API esta** (`tests/functional/recorrido_completo.spec.ts`): crear grupo, cargar gastos, cerrar y saldos en cero. Falta el mismo recorrido **por navegador**, que es lo que queda de este ticket |
+| **QA-4** ✅ | Recorrido end-to-end del caso principal | Dos veces: por API (`backend/tests/functional/recorrido_completo.spec.ts`) y **por navegador** contra el servicio unico (`e2e/tests/recorrido.spec.ts`), de registrarse a marcar una transferencia como hecha. De esa corrida salen el video y las capturas de 1.3 |
 
 ---
 
@@ -1398,6 +1425,22 @@ el que importa:
    en el arranque automatico: es idempotente, pero borra y recrea el grupo, y un
    reinicio perderia lo que alguien haya cargado probandolo.
 
+Y el recorrido completo por navegador, que construye el frontend, levanta el
+servicio unico y lo recorre de punta a punta:
+
+```bash
+cd e2e
+npm ci
+npx playwright install chromium
+bash scripts/correr-e2e.sh      # deja el video en resultados/ y las capturas en capturas/
+```
+
+Contra un despliegue, sin construir ni levantar nada:
+
+```bash
+cd e2e && VAQUITA_URL=https://donde-este bash scripts/correr-e2e.sh --contra-url
+```
+
 Los conjuntos de pruebas:
 
 ```bash
@@ -1407,6 +1450,8 @@ bash scripts/correr-suite.sh database    # 49, el esquema contra Postgres
 bash scripts/correr-suite.sh functional  # 103, de la ruta HTTP a la base y de vuelta
 cd ../frontend
 bash scripts/correr-tests.sh             # 132, las pantallas sobre jsdom
+cd ../e2e
+bash scripts/correr-e2e.sh               # 1, el recorrido entero por navegador
 ```
 
 Los envoltorios existen porque el veredicto se lee de la salida y no del codigo
