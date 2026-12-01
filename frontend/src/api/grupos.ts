@@ -111,3 +111,24 @@ export function cargarGrupo(id: string): Promise<DetalleDeGrupo> {
 export function cargarBalances(id: string): Promise<Balances> {
   return pedir<Balances>(`/groups/${id}/balances`)
 }
+
+/* ------------------------------------------------------------------ */
+/* Sumar un integrante (FE-9)                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Suma a alguien al grupo **por mail**.
+ *
+ * Hasta que exista API-3 (invitaciones por token), agregar exige que la persona
+ * ya tenga cuenta: un mail sin cuenta contesta `404` con `field: "email"`. Ese
+ * `404` **no** es el de siempre —"este grupo no esta disponible"— y la pantalla
+ * no puede confundirlos: uno saca de la pantalla, el otro se corrige escribiendo
+ * bien el mail.
+ *
+ * Contesta `201` con la membresia nueva, o `200` cuando reactiva a alguien
+ * desactivado, que conserva su `membership_id` porque los gastos viejos lo
+ * referencian. Para quien llama, los dos son exito.
+ */
+export function sumarIntegrante(grupoId: string, email: string): Promise<unknown> {
+  return pedir(`/groups/${grupoId}/members`, { metodo: 'POST', cuerpo: { email } })
+}

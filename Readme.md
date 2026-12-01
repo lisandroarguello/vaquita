@@ -115,7 +115,8 @@ desde la API.
 
 ## 2. Que hace el usuario y que le devuelve el sistema
 
-**El usuario crea un grupo y carga los gastos a mano**: monto, descripcion, quien
+**El usuario crea un grupo, suma a los demas por mail y carga los gastos a
+mano**: monto, descripcion, quien
 pago y como se reparte, en cualquiera de los tres modos —partes iguales, montos
 exactos o porcentajes—. El formulario hace la cuenta en vivo: mientras se
 escribe, dice cuanto falta o cuanto sobra para que el reparto cierre.
@@ -148,7 +149,8 @@ Seis pantallas, y ninguna mas:
 2. **Tus grupos**, con el saldo de cada uno, y el alta de grupo. Los tres estados
    —carga, vacio y error— son tres mensajes distintos.
 3. **El grupo**, con los saldos de cada integrante. El signo va en palabras —"te
-   deben", "debes", "estas en cero"— y no solo en el color.
+   deben", "debes", "estas en cero"— y no solo en el color. Si sos administrador,
+   desde aca sumas gente por mail.
 4. **Cargar un gasto**, con los tres modos de division y la cuenta en vivo.
 5. **El cierre**: el plan minimo de transferencias, cada una con el alias de
    cobro listo para copiar, el contador de las que se ahorran y el boton para
@@ -163,9 +165,8 @@ se vea mientras se escribe en vez de aparecer recien al enviar.
 
 **Lo que no esta, y se nota:** las pantallas son HTML sin estilar. Tailwind y
 shadcn/ui estan en el stack y sin aplicar; es deuda declarada, con el motivo en
-la seccion 9. Y no hay pantalla para sumar integrantes a un grupo: el endpoint
-existe (`POST /groups/{id}/members`, por mail) pero se usa desde la API, asi que
-el recorrido completo por navegador necesita ese paso por fuera.
+la seccion 9. Tampoco hay pantalla para editar o anular un gasto, ni para ver el
+listado de gastos: las dos cosas existen en la API.
 
 ## 3. El desafio tecnico interesante
 
@@ -249,9 +250,11 @@ Donde un criterio se cumple por API pero todavia no tiene pantalla, lo dice.
 **Criterios de aceptacion**
 
 1. Dado que estoy autenticado, cuando creo un grupo con nombre y moneda, entonces quedo como administrador y veo el grupo vacio.
-2. Dado un grupo del que soy administrador, cuando sumo a alguien por su mail, entonces queda como integrante y ve el historial completo. **Por API: la pantalla es un pendiente declarado (FE-9).**
-3. Dado un integrante que participa de un gasto, cuando intento sacarlo, entonces el sistema lo rechaza y ofrece marcarlo como inactivo.
-4. Dado un integrante inactivo, cuando cargo un gasto nuevo, entonces no aparece entre los posibles participantes, pero sus gastos viejos siguen en el historial.
+2. Dado un grupo del que soy administrador, cuando sumo a alguien por su mail, entonces queda como integrante y ve el historial completo. A quien no es administrador no se le ofrece el formulario, porque el backend le contesta `403`.
+3. Dado un mail que no tiene cuenta, cuando intento sumarlo, entonces el campo queda marcado con "no hay ninguna cuenta con ese mail" y sigo en la pantalla del grupo — ese `404` no es "el grupo no esta disponible", que es lo que significa en el resto de la aplicacion.
+4. Dado un integrante que participa de un gasto, cuando intento sacarlo, entonces el sistema lo rechaza y ofrece marcarlo como inactivo.
+5. Dado un integrante inactivo, cuando cargo un gasto nuevo, entonces no aparece entre los posibles participantes, pero sus gastos viejos siguen en el historial.
+6. Dado alguien que estaba desactivado, cuando lo sumo de nuevo por su mail, entonces se reactiva con su misma membresia y sus gastos viejos siguen colgados de ella (el backend contesta `200`, no `201`: no se creo nada).
 
 ---
 
@@ -553,8 +556,8 @@ sobre todo para los endpoints de ingesta, que son los caros y no existen.
 
 ### 5.7 Tests
 
-> Plantilla oficial 2.6. **437 tests** hoy: 166 de dominio, 49 de esquema, 103
-> de extremo a extremo y 119 del frontend. Corren en CI en cada push.
+> Plantilla oficial 2.6. **450 tests** hoy: 166 de dominio, 49 de esquema, 103
+> de extremo a extremo y 132 del frontend. Corren en CI en cada push.
 
 La densidad de tests no se reparte pareja. Va donde esta el riesgo:
 
@@ -1181,6 +1184,14 @@ esa persona todavia no cargo donde cobrar — y si quien cobra sos vos, el campo
 para cargarlo ahi mismo, porque el backend no pide ser administrador para el
 alias propio justamente para que esto se pueda resolver donde se nota que falta.
 
+**Un `404` no siempre significa lo mismo** (FE-9). En toda la aplicacion, un
+`404` quiere decir "este grupo no esta disponible" —un grupo ajeno, uno
+inexistente y uno del que te desactivaron contestan los tres lo mismo, a
+proposito—. Pero al sumar un integrante por mail, el `404` dice que **ese mail no
+tiene cuenta**: se marca en el campo y la persona sigue en la pantalla del grupo.
+Tratarlo como el otro sacaria de la pantalla a alguien que solo escribio un mail
+mal. Es la unica excepcion, y por eso esta escrita.
+
 **Tests del frontend:** Vitest con Testing Library sobre jsdom. El veredicto lo
 decide `frontend/scripts/correr-tests.sh` leyendo la salida, con los tres
 resultados del proyecto —pasa, falla y **no pude mirar**—, porque un `vitest
@@ -1188,7 +1199,7 @@ run` que no encuentra archivos que correr tambien puede terminar en 0 y un paso
 de CI que no corre nada se informaria verde.
 
 **Lo que todavia no esta:** Tailwind y shadcn/ui, que esta tabla promete para los
-estilos. Las pantallas de FE-1 a FE-6 son **HTML sin estilar**, a proposito: la
+estilos. Todas las pantallas son **HTML sin estilar**, a proposito: la
 estructura y los estados estan resueltos y verificados por tests, y el estilo se
 aplica encima cuando haya mas pantallas sobre las que valga la pena definir un
 sistema. Es deuda declarada, no una pieza a medias escondida.
@@ -1207,8 +1218,9 @@ Agrupados por capa. Cada uno es una unidad entregable y verificable, y el ✅
 significa **hecho y con tests**, no "casi".
 
 Esta seccion es tambien donde vive lo que **no** se construyo, con su diseño
-completo: la ingesta entera, las invitaciones por token y las tres pantallas que
-faltan. Un backlog con tickets pendientes es el estado normal de un proyecto; lo
+completo: la ingesta entera, las invitaciones por token y las pantallas que
+faltan (editar un gasto, el listado del historial, el responsive y la
+accesibilidad). Un backlog con tickets pendientes es el estado normal de un proyecto; lo
 que baja puntos es una seccion que describa como funcion algo que no responde,
 y por eso nada de lo de aca aparece en las secciones 1 a 4.
 
@@ -1304,7 +1316,7 @@ Y los tickets:
 | **FE-5** | Flujo de borrador desde texto o imagen | Los campos de confianza baja requieren confirmacion explicita |
 | **FE-6** ✅ | Pantalla de cierre | Cada transferencia con alias copiable y accion de marcar como hecha |
 | **FE-7** | Responsive de 320 a 1920 px | Sin scroll horizontal en ningun ancho |
-| **FE-9** | Sumar un integrante desde la pantalla del grupo | Un campo de mail y el alta; hoy `POST /groups/{id}/members` solo se puede usar desde la API, asi que el recorrido completo por navegador necesita ese paso por fuera. **Es el pendiente mas chico y el que mas tapa**: sin el, un grupo nuevo tiene un solo integrante y no hay saldos cruzados que mostrar |
+| **FE-9** ✅ | Sumar un integrante desde la pantalla del grupo | Solo para administradores; los cuatro errores del endpoint tratados como cuatro cosas distintas, y el `404` de "ese mail no tiene cuenta" sin confundirlo con el de "este grupo no esta disponible" |
 | **FE-8** | Accesibilidad | Contraste AA; navegable por teclado; estados anunciados |
 
 ### Calidad y entrega
@@ -1322,9 +1334,9 @@ Y los tickets:
 
 > Clonar, copiar `.env.example` a `.env` y correr los comandos de abajo alcanza
 > para tener el sistema entero andando con datos de prueba: la base, la API y las
-> cinco pantallas. El unico paso que no tiene pantalla es sumar un integrante a
-> un grupo, que se hace por API (`POST /groups/{id}/members`) — o directamente
-> con la semilla, que deja un grupo de seis ya armado.
+> cinco pantallas. El recorrido completo —crear el grupo, sumar gente, cargar
+> gastos con los tres modos, ver los saldos y cerrar— se puede hacer desde el
+> navegador; la semilla, ademas, deja un grupo de seis ya armado.
 
 Hoy, de cero a ver el sistema funcionando:
 
@@ -1394,7 +1406,7 @@ bash scripts/correr-suite.sh unit        # 166, dominio puro, sin base
 bash scripts/correr-suite.sh database    # 49, el esquema contra Postgres
 bash scripts/correr-suite.sh functional  # 103, de la ruta HTTP a la base y de vuelta
 cd ../frontend
-bash scripts/correr-tests.sh             # 119, las pantallas sobre jsdom
+bash scripts/correr-tests.sh             # 132, las pantallas sobre jsdom
 ```
 
 Los envoltorios existen porque el veredicto se lee de la salida y no del codigo

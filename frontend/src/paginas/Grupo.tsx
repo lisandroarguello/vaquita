@@ -1,11 +1,13 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ErrorApi } from '../api/cliente'
 import {
   cargarBalances,
   cargarGrupo,
   claveDeBalances,
   claveDeGrupo,
+  sumarIntegrante,
 } from '../api/grupos'
 import type { Balances, DetalleDeGrupo, Integrante, Saldo } from '../api/grupos'
 import { montoATexto, saldoEnPalabras } from '../dinero'
@@ -137,8 +139,92 @@ function Vista({ detalle, balances }: { detalle: DetalleDeGrupo; balances: Balan
         {members.map((integrante) => (
           <FilaDeIntegrante key={integrante.id} integrante={integrante} />
         ))}
+        {/* Solo al administrador: el backend contesta 403 a los demas, y
+            ofrecer el formulario seria ofrecer un error. */}
+        {group.my_role === 'admin' && <AltaDeIntegrante grupoId={group.id} />}
       </section>
     </main>
+  )
+}
+
+/**
+ * Sumar un integrante por mail (FE-9).
+ *
+ * Existe porque sin esto un grupo nuevo se queda con **una sola persona**: el
+ * endpoint estaba desde API-2 y no tenia pantalla, asi que el recorrido por
+ * navegador no llegaba nunca a tener saldos cruzados ni plan de cierre.
+ *
+ * Los errores de este endpoint no son intercambiables, y el que mas importa es
+ * el `404`: aca significa "ese mail no tiene cuenta", no "este grupo no esta
+ * disponible", que es lo que significa en el resto de la aplicacion. Tratarlo
+ * como el otro saca de la pantalla a alguien que solo escribio un mail mal.
+ */
+function AltaDeIntegrante({ grupoId }: { grupoId: string }) {
+  const clienteDeQuery = useQueryClient()
+  const [mail, setMail] = useState('')
+
+  const alta = useMutation({
+    mutationFn: (email: string) => sumarIntegrante(grupoId, email),
+    onSuccess: async () => {
+      // El campo se limpia **solo en el exito**: si el alta fallo, el mail
+      // escrito es justo lo que hay que corregir.
+      setMail('')
+      /**
+       * `claveDeGrupo` es prefijo de la de los saldos, y TanStack invalida por
+       * prefijo: con una invalidacion se vuelven a pedir las dos consultas de
+       * la pantalla, que es lo que corresponde — alguien nuevo entra en la
+       * lista de integrantes **y** en la de saldos, con cero.
+       */
+      await clienteDeQuery.invalidateQueries({ queryKey: claveDeGrupo(grupoId) })
+    },
+  })
+
+  const error = alta.error instanceof ErrorApi ? alta.error : null
+  // El error del campo es el que viene con `field: "email"`: el mail sin cuenta
+  // y el "ya esta en el grupo". Un 403 o un 500 no son del campo.
+  const enElCampo = error?.mensajeDe('email') ?? null
+  const suelto = error !== null && enElCampo === null ? error.errores.map((e) => e.message).join(' ') : null
+
+  return (
+    <form
+      onSubmit={(evento) => {
+        evento.preventDefault()
+        /**
+         * El `trim()` es **redundante hoy y queda a proposito**, medido: un
+         * `input type="email"` ya recorta los espacios de los extremos por el
+         * algoritmo de sanitizacion del valor del estandar, asi que un mutante
+         * que lo saque no rompe ningun test. Lo que lo justifica es el dia que
+         * este input pase a `type="text"` —por un placeholder, por un estilo—:
+         * ahi los espacios llegan enteros y el backend rechaza el mail por la
+         * forma, con un mensaje que no dice que sobraba un espacio.
+         */
+        const limpio = mail.trim()
+        // Un mail vacio no se manda: el pedido seria un 400 seguro, y el
+        // validador del backend no tiene nada mejor que decir que esto.
+        if (limpio === '') return
+        alta.mutate(limpio)
+      }}
+    >
+      <label htmlFor="mail-nuevo-integrante">Mail de quien se suma</label>
+      <input
+        id="mail-nuevo-integrante"
+        type="email"
+        value={mail}
+        aria-invalid={enElCampo !== null}
+        onChange={(evento) => setMail(evento.target.value)}
+      />
+      {/* El `aria-label` es fijo y el texto visible cambia: un control que se
+          renombra mientras actua deja de ser el mismo control para quien lo
+          navega por teclado o con un lector de pantalla. */}
+      <button type="submit" aria-label="Sumar al grupo" disabled={alta.isPending}>
+        {alta.isPending ? 'Sumando…' : 'Sumar al grupo'}
+      </button>
+      {enElCampo !== null && <p>{enElCampo}</p>}
+      {suelto !== null && <p role="alert">{suelto}</p>}
+      {alta.error !== null && error === null && (
+        <p role="alert">No pudimos sumar a esa persona. Probá de nuevo en un momento.</p>
+      )}
+    </form>
   )
 }
 
