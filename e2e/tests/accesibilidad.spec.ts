@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { armarEscenario, pantallas, ponerSesion } from './escenario'
+import { PANTALLAS, armarEscenario, pantallas, ponerSesion } from './escenario'
 import type { Escenario } from './escenario'
 
 /**
@@ -47,28 +47,22 @@ test.beforeAll(async ({ request }) => {
  * que cambio y objetivos de toque superpuestos— no existen a 1280.
  */
 for (const ancho of [1280, 320]) {
-  for (const pantalla of [
-    { nombre: 'entrar', url: '/entrar', sesion: false, señal: /entrar/i },
-    { nombre: 'registro', url: '/registro', sesion: false, señal: /cuenta|registr/i },
-    { nombre: 'grupos', url: '/', sesion: true, señal: /grupos/i },
-    { nombre: 'grupo', url: '', sesion: true, señal: /pantallas/i },
-    { nombre: 'nuevo-gasto', url: '', sesion: true, señal: /cargar un gasto/i },
-    { nombre: 'cierre', url: '', sesion: true, señal: /c[oó]mo cierra/i },
-  ]) {
+  // La lista viene de `escenario.ts` y no esta escrita de nuevo aca: una
+  // pantalla nueva tiene que entrar a este chequeo sin que nadie se acuerde.
+  for (const pantalla of PANTALLAS) {
     test(`FE-8 — ${pantalla.nombre} sin violaciones AA a ${ancho} px`, async ({ page }) => {
       // Las urls con el id del grupo no se pueden escribir arriba: el escenario
       // todavia no existe cuando este archivo se evalua.
-      const destino =
-        pantalla.url !== ''
-          ? pantalla.url
-          : (pantallas(escenario).find((p) => p.nombre === pantalla.nombre)?.url ?? '/')
+      const resuelta = pantallas(escenario).find((p) => p.nombre === pantalla.nombre)
+      const destino = resuelta?.url ?? '/'
+      const señal = resuelta?.señal ?? /./
 
       await page.setViewportSize({ width: ancho, height: 1200 })
       if (pantalla.sesion) await ponerSesion(page, escenario.token)
       await page.goto(destino)
 
       const visible = await page
-        .getByText(pantalla.señal)
+        .getByText(señal)
         .first()
         .waitFor({ state: 'visible', timeout: 15_000 })
         .then(() => true)
@@ -139,4 +133,61 @@ test('FE-8 — se puede entrar sin tocar el mouse', async ({ page }) => {
   // queda esperando a que pase algo.
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(page.getByRole('alert')).toContainText(/mail|contrase|no coinciden|incorrect/i)
+})
+
+test('FE-8 — el borrador con campos dudosos tampoco tiene violaciones AA', async ({ page }) => {
+  /**
+   * Los otros casos miran la pantalla **vacia**, que es lo que se ve al entrar.
+   * Lo que FE-5 agrega de verdad —los campos marcados como dudosos y sus
+   * casillas de confirmacion— solo existe despues de leer un mensaje, asi que
+   * un chequeo por url no lo toca nunca. Seria verde sin haber mirado la parte
+   * que importa.
+   *
+   * La respuesta del modelo se intercepta en vez de llamarlo: aca se esta
+   * midiendo el contraste y los nombres accesibles de **la pantalla**, no la
+   * extraccion. Ademas en CI no hay clave, y un test que solo corre en la
+   * maquina de uno no chequea nada.
+   */
+  const escenario = await armarEscenario(page.request)
+  await ponerSesion(page, escenario.token)
+
+  await page.route('**/api/v1/drafts/text', (ruta) =>
+    ruta.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        borrador: {
+          descripcion: { valor: 'Pago por transferencia', confianza: 'baja' },
+          monto_cents: { valor: 875050, confianza: 'baja' },
+          fecha: { valor: '2026-11-30', confianza: 'alta' },
+          pagador: null,
+        },
+        degradado: false,
+        motivo: null,
+        enmascarado: ['alias'],
+      }),
+    })
+  )
+
+  await page.goto(`/grupos/${escenario.grupoId}/gastos/desde-texto`)
+  await page.getByLabel(/pegá el mensaje/i).fill('Pagaste 8.750,50 a alias de prueba')
+  await page.getByRole('button', { name: /leer el mensaje/i }).click()
+
+  // Si el borrador no llego a dibujarse, no hay nada que medir: eso es
+  // NO-PUDE-MIRAR y no "pasa".
+  const aparecio = await page
+    .getByRole('checkbox', { name: /revisé monto/i })
+    .waitFor({ state: 'visible', timeout: 15_000 })
+    .then(() => true)
+    .catch(() => false)
+  expect(aparecio, 'NO-PUDE-MIRAR: el borrador no se dibujo, no se midio accesibilidad').toBe(true)
+
+  const resultado = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze()
+
+  const detalle = resultado.violations
+    .map((v) => `${v.id} (${v.impact}) en ${v.nodes.length} nodo(s): ${v.help}`)
+    .join('\n  ')
+  expect(resultado.violations, `violaciones AA en el borrador:\n  ${detalle}`).toEqual([])
 })

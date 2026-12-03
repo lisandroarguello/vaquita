@@ -121,29 +121,63 @@ export async function ponerSesion(page: Page, token: string) {
   }, token)
 }
 
-/** Las pantallas que FE-7 y FE-8 tienen que cubrir, con como reconocerlas. */
+/**
+ * Las pantallas que FE-7 y FE-8 tienen que cubrir.
+ *
+ * **Los nombres viven en una sola lista y no en dos.** Antes la de accesibilidad
+ * estaba escrita aparte, porque Playwright necesita los nombres de los tests
+ * antes de que exista el escenario y la url del grupo recien se sabe despues. El
+ * resultado era que una pantalla nueva entraba al chequeo de anchos y **se
+ * salteaba el de accesibilidad en silencio**, que es la peor forma de fallar:
+ * verde en los dos lados y uno de los dos sin mirar nada. Paso con FE-5.
+ *
+ * Aca el nombre, la señal y si hace falta sesion son estaticos —alcanzan para
+ * nombrar los tests— y la url se resuelve con el escenario ya armado.
+ */
+export const PANTALLAS = [
+  { nombre: 'entrar', sesion: false, señal: /entrar a vaquita|entrar/i },
+  { nombre: 'registro', sesion: false, señal: /crear (una )?cuenta|registr/i },
+  { nombre: 'grupos', sesion: true, señal: /tus grupos|grupos/i },
+  { nombre: 'grupo', sesion: true, señal: null },
+  { nombre: 'nuevo-gasto', sesion: true, señal: /cargar un gasto/i },
+  { nombre: 'borrador-desde-texto', sesion: true, señal: /pegar un mensaje/i },
+  { nombre: 'cierre', sesion: true, señal: /c[oó]mo cierra/i },
+] as const
+
+export type NombreDePantalla = (typeof PANTALLAS)[number]['nombre']
+
+/** La url de cada pantalla, que depende del grupo que armo el escenario. */
+function urlDe(nombre: NombreDePantalla, escenario: Escenario): string {
+  switch (nombre) {
+    case 'entrar':
+      return '/entrar'
+    case 'registro':
+      return '/registro'
+    case 'grupos':
+      return '/'
+    case 'grupo':
+      return `/grupos/${escenario.grupoId}`
+    case 'nuevo-gasto':
+      return `/grupos/${escenario.grupoId}/gastos/nuevo`
+    case 'borrador-desde-texto':
+      return `/grupos/${escenario.grupoId}/gastos/desde-texto`
+    case 'cierre':
+      return `/grupos/${escenario.grupoId}/cierre`
+  }
+}
+
+/** La señal del grupo es su nombre, que tampoco se sabe hasta armarlo. */
+function señalDe(nombre: NombreDePantalla, escenario: Escenario): RegExp {
+  const estatica = PANTALLAS.find((p) => p.nombre === nombre)?.señal
+  if (estatica !== null && estatica !== undefined) return estatica
+  return new RegExp(escenario.nombreGrupo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+}
+
 export function pantallas(escenario: Escenario) {
-  return [
-    { nombre: 'entrar', url: '/entrar', sesion: false, señal: /entrar a vaquita|entrar/i },
-    { nombre: 'registro', url: '/registro', sesion: false, señal: /crear (una )?cuenta|registr/i },
-    { nombre: 'grupos', url: '/', sesion: true, señal: /tus grupos|grupos/i },
-    {
-      nombre: 'grupo',
-      url: `/grupos/${escenario.grupoId}`,
-      sesion: true,
-      señal: new RegExp(escenario.nombreGrupo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'),
-    },
-    {
-      nombre: 'nuevo-gasto',
-      url: `/grupos/${escenario.grupoId}/gastos/nuevo`,
-      sesion: true,
-      señal: /cargar un gasto/i,
-    },
-    {
-      nombre: 'cierre',
-      url: `/grupos/${escenario.grupoId}/cierre`,
-      sesion: true,
-      señal: /c[oó]mo cierra/i,
-    },
-  ]
+  return PANTALLAS.map((p) => ({
+    nombre: p.nombre,
+    url: urlDe(p.nombre, escenario),
+    sesion: p.sesion,
+    señal: señalDe(p.nombre, escenario),
+  }))
 }

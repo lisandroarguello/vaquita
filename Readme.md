@@ -667,10 +667,11 @@ sobre todo para los endpoints de ingesta, que son los caros y no existen.
 
 ### 5.7 Tests
 
-> Plantilla oficial 2.6. **562 tests** hoy: 250 unitarios (166 de dominio y 84
-> de la ingesta), 51 de esquema, 108 de extremo a extremo, 132 del frontend y 21
+> Plantilla oficial 2.6. **578 tests** hoy: 250 unitarios (166 de dominio y 84
+> de la ingesta), 51 de esquema, 108 de extremo a extremo, 146 del frontend y 23
 > en navegador (el recorrido completo, los siete anchos de FE-7 y las reglas AA
-> de FE-8). Corren en CI en cada push.
+> de FE-8 sobre siete pantallas, mas el borrador con campos dudosos). Corren en
+> CI en cada push.
 >
 > Y **lo que no corre en CI, informado como salteado y no como verde**: el test
 > de contrato contra la API del modelo (`ingesta_contrato.spec.ts`), que necesita
@@ -679,7 +680,7 @@ sobre todo para los endpoints de ingesta, que son los caros y no existen.
 >
 > Dos de los tests de extremo a extremo son el espejo de eso: afirman que **sin**
 > clave el endpoint degrada con `motivo: "sin_proveedor"`, asi que se saltean
-> cuando hay una configurada en local. Son 562 pasando y 1 salteado en CI, y 560
+> cuando hay una configurada en local. Son 578 pasando y 1 salteado en CI, y 576
 > pasando y 3 salteados en una maquina con clave. Un test que afirma lo contrario
 > de lo que la maquina tiene configurado no puede pasar: lo honesto es saltearlo y
 > decir que se salteo.
@@ -1439,7 +1440,7 @@ Y los tickets:
 | **ING-1** ✅ | Esquema Zod del borrador y su contrato | `app/ingesta/esquema_borrador.ts`. Lo que no valida no se persiste **por construccion**: el modulo no importa ningun repositorio, no hay con que guardar. 20 tests contra JSON hostil |
 | **ING-2** ✅ | Extraccion desde texto pegado | La tuberia, el endpoint `POST /drafts/text` y los 10 mensajes, con **respuestas grabadas del modelo de verdad**: los diez montos y las diez fechas exactos, y el test de contrato pasando contra la API (3-dic-2026) |
 | **ING-3** | Extraccion desde imagen de ticket | Carga, extraccion y borrado al cerrar el borrador |
-| **ING-4** 🟡 | Niveles de confianza por campo | El esquema **exige** `{valor, confianza}` por campo, el prompt la pide con criterio explicito, y encima va una **regla determinista que no le pregunta al modelo**: si el monto no aparece textualmente en la entrada, la confianza baja a `baja` aunque el modelo diga `alta` (`app/ingesta/confianza.ts`, 15 tests, 6 mutantes). Falta la pantalla que las marque, que es FE-5 |
+| **ING-4** ✅ | Niveles de confianza por campo | El esquema **exige** `{valor, confianza}` por campo, el prompt la pide con criterio explicito, y encima va una **regla determinista que no le pregunta al modelo**: si el monto no aparece textualmente en la entrada, la confianza baja a `baja` aunque el modelo diga `alta` (`app/ingesta/confianza.ts`, 15 tests, 6 mutantes). Y la pantalla que las marca es FE-5, que ya esta: un campo en baja no se puede dar por bueno sin confirmarlo |
 | **ING-5** | Sugerencia de participantes por historial | Propone el reparto mas frecuente para ese tipo de gasto en ese grupo |
 | **ING-6** ✅ | Degradacion ante fallo o timeout | Espera maxima de 15 s por carrera y no por confianza en el proveedor; **siete** motivos distintos, entre ellos `sin_datos` —el modelo leyo el texto y dijo que no hay un gasto—, que es distinto de "contesto algo roto" y se arreglo el 3-dic despues de verlo en vivo; **siempre 200**. `extraerBorrador` no lanza, y hay un test dedicado a esa afirmacion porque el controlador la da por cierta |
 | **ING-7** ✅ | Filtro de datos sensibles | CBU/CVU (22 digitos), tarjeta (validada por **Luhn**) y alias detras de su palabra clave. Corre **dos veces, y la primera antes de llamar al modelo**; 15 tests, la mitad de ellos de lo que no se puede enmascarar |
@@ -1464,11 +1465,15 @@ funcion del producto:
    subio todavia porque las credenciales de demo de este Readme son publicas, y
    con la clave puesta cualquiera que entre puede gastar del credito de la cuenta.
    Es una decision de quien paga, no un olvido.
-2. **FE-5**: la pantalla donde el borrador se revisa y los campos de confianza
-   baja no se guardan sin confirmacion explicita. Un endpoint que extrae sin
-   pantalla que lo use no es una funcion del producto; es una pieza.
+2. ~~FE-5~~: **hecho el 3-dic**. La pantalla existe, se llega desde el grupo con
+   "Pegar un mensaje", y un campo dudoso no se puede dar por bueno sin
+   confirmarlo. Entrega los valores al formulario de FE-4 en vez de crear el
+   gasto: el reparto se decide en un solo lugar.
 
-Por eso figura como pieza.
+Asi que lo unico que falta para subirla es la variable. Mientras tanto figura
+como pieza, porque la regla de este Readme es lo que se puede **demostrar en el
+deploy**, y hoy ahi la pantalla contesta "La lectura automatica no esta
+disponible" —que es el comportamiento correcto, y no una demo—.
 
 ### Frontend
 
@@ -1478,11 +1483,11 @@ Por eso figura como pieza.
 | **FE-2** ✅ | Lista de grupos y alta de grupo | Estados de vacio, carga y error cubiertos |
 | **FE-3** ✅ | Vista de grupo con saldos | Signo legible sin depender solo del color |
 | **FE-4** ✅ | Formulario de gasto con los tres modos | El error de suma se muestra en el campo que corresponde |
-| **FE-5** | Flujo de borrador desde texto o imagen | Los campos de confianza baja requieren confirmacion explicita |
+| **FE-5** 🟡 | Flujo de borrador desde texto o imagen | **Desde texto, hecho** (`src/paginas/BorradorDesdeTexto.tsx`): el boton de seguir no se puede apretar hasta confirmar **cada** campo que vino en confianza baja —editarlo tambien cuenta—, y **cuando no hay ninguno no se pide nada**, para que la confirmacion no se vuelva un tramite que se tilda sin leer. Cada motivo de ING-6 dice algo distinto y todos dejan el camino manual a la vista. 14 tests y 11 mutantes. **Desde imagen no**: depende de ING-3 |
 | **FE-6** ✅ | Pantalla de cierre | Cada transferencia con alias copiable y accion de marcar como hecha |
-| **FE-7** ✅ | Responsive de 320 a 1920 px | Medido, no revisado a ojo: `e2e/tests/responsive.spec.ts` compara `scrollWidth` con `clientWidth` en las 6 pantallas a 7 anchos (320, 360, 390, 768, 1024, 1440, 1920) |
+| **FE-7** ✅ | Responsive de 320 a 1920 px | Medido, no revisado a ojo: `e2e/tests/responsive.spec.ts` compara `scrollWidth` con `clientWidth` en las 7 pantallas a 7 anchos (320, 360, 390, 768, 1024, 1440, 1920) |
 | **FE-9** ✅ | Sumar un integrante desde la pantalla del grupo | Solo para administradores; los cuatro errores del endpoint tratados como cuatro cosas distintas, y el `404` de "ese mail no tiene cuenta" sin confundirlo con el de "este grupo no esta disponible" |
-| **FE-8** ✅ | Accesibilidad | Las tres cosas con tres instrumentos distintos en `e2e/tests/accesibilidad.spec.ts`: axe-core con el perfil AA sobre las 6 pantallas a 1280 y a 320 px, el recorrido de Tab tabulando de verdad, y el error de login llegando en un `role="alert"` |
+| **FE-8** ✅ | Accesibilidad | Las tres cosas con tres instrumentos distintos en `e2e/tests/accesibilidad.spec.ts`: axe-core con el perfil AA sobre las 7 pantallas a 1280 y a 320 px, el recorrido de Tab tabulando de verdad, y el error de login llegando en un `role="alert"` |
 
 **Lo que FE-7 y FE-8 significan hoy, y lo que no.** Las dos pasaron en la primera
 corrida, y conviene decir por que antes de que se lea como merito: las pantallas

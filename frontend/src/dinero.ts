@@ -29,6 +29,22 @@ export function montoATexto(cents: number, moneda: string): string {
   }).format(Math.abs(cents) / 100)
 }
 
+/**
+ * Centavos a lo que se escribe **adentro de un campo de monto**: "15.450,00",
+ * sin simbolo de moneda.
+ *
+ * Separado de `montoATexto` porque son dos cosas distintas aunque se parezcan:
+ * eso es para leer y esto es para editar. El `$` adentro de un input hace que
+ * `montoACentavos` lo rechace al enviarlo, y la persona ve un error sobre un
+ * monto que no escribio.
+ */
+export function centavosATextoDeCampo(cents: number): string {
+  return new Intl.NumberFormat(LOCAL, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Math.abs(cents) / 100)
+}
+
 export type Tono = 'acreedor' | 'deudor' | 'saldado'
 
 /**

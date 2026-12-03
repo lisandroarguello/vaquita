@@ -7,6 +7,7 @@ import { Registro } from './paginas/Registro'
 import { Grupos } from './paginas/Grupos'
 import { Grupo } from './paginas/Grupo'
 import { NuevoGasto } from './paginas/NuevoGasto'
+import { BorradorDesdeTexto } from './paginas/BorradorDesdeTexto'
 import { Cierre } from './paginas/Cierre'
 
 /**
@@ -33,6 +34,7 @@ export function App() {
             <Route path="/" element={<Grupos />} />
             <Route path="/grupos/:id" element={<Grupo />} />
             <Route path="/grupos/:id/gastos/nuevo" element={<NuevoGasto />} />
+            <Route path="/grupos/:id/gastos/desde-texto" element={<BorradorDesdeTexto />} />
             <Route path="/grupos/:id/cierre" element={<Cierre />} />
           </Route>
         </Route>

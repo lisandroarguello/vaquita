@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ErrorApi } from '../api/cliente'
 import { cargarGrupo, claveDeBalances, claveDeGrupo } from '../api/grupos'
@@ -9,6 +9,7 @@ import type { ModoDeDivision, Parte } from '../api/gastos'
 import { montoATexto } from '../dinero'
 import { montoACentavos } from '../monto'
 import { diferenciaExacta, diferenciaPorcentual } from '../reparto'
+import type { GastoSugerido } from './BorradorDesdeTexto'
 
 /**
  * FE-4 — cargar un gasto, con los tres modos de division.
@@ -46,9 +47,22 @@ export function NuevoGasto() {
 
   const moneda = detalle.data?.group.currency ?? 'ARS'
 
-  const [descripcion, setDescripcion] = useState('')
-  const [montoTexto, setMontoTexto] = useState('')
-  const [fecha, setFecha] = useState(hoy)
+  /**
+   * Lo que FE-5 leyo de un mensaje pegado, si se vino de ahi.
+   *
+   * Llega por el estado de la ruta y no por la query string: son datos de la
+   * persona —cuanto gasto y en que— y la barra de direcciones se comparte, se
+   * guarda en el historial y se pega en un chat sin pensarlo.
+   *
+   * Es solo el valor inicial: desde aca se edita como cualquier otro gasto. La
+   * revision de lo dudoso ya paso en la pantalla anterior, que es donde el
+   * ticket la pide.
+   */
+  const sugerido = (useLocation().state as { sugerido?: GastoSugerido } | null)?.sugerido
+
+  const [descripcion, setDescripcion] = useState(sugerido?.descripcion ?? '')
+  const [montoTexto, setMontoTexto] = useState(sugerido?.montoTexto ?? '')
+  const [fecha, setFecha] = useState(sugerido?.fecha ?? hoy)
   const [pagador, setPagador] = useState('')
   const [modo, setModo] = useState<ModoDeDivision>('equal')
   /** Quien participa, en modo `equal`. Vacio = todos los activos. */
