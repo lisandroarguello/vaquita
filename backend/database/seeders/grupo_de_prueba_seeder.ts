@@ -53,13 +53,12 @@ export default class extends BaseSeeder {
       { id: '22222222-2222-4222-8222-000000000006', nombre: 'Nico', alias: 'nico.mp' },
     ]
 
-    // Idempotente: borrar el grupo arrastra sus gastos y repartos, y las
-    // personas se vuelven a crear con el mismo id.
+    // Idempotente: borrar el grupo arrastra sus gastos y repartos. Las seis
+    // personas, en cambio, **no se borran**: se actualizan por mail (ver abajo).
     await db.rawQuery(`DELETE FROM payments WHERE group_id = ?`, [GRUPO])
     await db.rawQuery(`DELETE FROM expenses WHERE group_id = ?`, [GRUPO])
     await db.rawQuery(`DELETE FROM memberships WHERE group_id = ?`, [GRUPO])
     await db.rawQuery(`DELETE FROM groups WHERE id = ?`, [GRUPO])
-    await db.rawQuery(`DELETE FROM users WHERE email LIKE '%@vaquita.example'`)
 
     // La misma contraseña para los seis, hasheada de verdad.
     //
@@ -74,10 +73,26 @@ export default class extends BaseSeeder {
     const clave = env.get('SEED_PASSWORD', 'vaquita-demo')
     const claveHasheada = await hash.make(clave)
 
+    /**
+     * Las seis cuentas se **actualizan por mail**, no se borran y se crean.
+     *
+     * Antes la semilla hacia `DELETE FROM users WHERE email LIKE
+     * '%@vaquita.example'` y despues los insertaba. Eso explota contra la FK
+     * `groups_created_by_foreign` en cuanto una de esas seis cuentas creo otro
+     * grupo —que es justo lo que hace un evaluador que entra con
+     * `ana@vaquita.example` y prueba el alta—, y el error que tira es de clave
+     * foranea, que no se parece en nada al problema. Paso en local el 3-dic.
+     *
+     * Con el `ON CONFLICT` la semilla se puede volver a correr sobre una base
+     * donde ya anduvo alguien: recrea **su** grupo y no le borra nada al resto.
+     * Hay dos tests en `tests/database/semilla_idempotente.spec.ts`.
+     */
     const usuarios: string[] = []
     for (const persona of gente) {
       const { rows } = await db.rawQuery(
         `INSERT INTO users (email, password_hash, display_name) VALUES (?, ?, ?)
+         ON CONFLICT (email) DO UPDATE
+           SET password_hash = EXCLUDED.password_hash, display_name = EXCLUDED.display_name
          RETURNING id`,
         [`${persona.nombre.toLowerCase()}@vaquita.example`, claveHasheada, persona.nombre]
       )
