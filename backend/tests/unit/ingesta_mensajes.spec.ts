@@ -8,15 +8,15 @@ import { MENSAJES_BANCARIOS } from '../fixtures/ingesta/mensajes_bancarios.js'
  *
  * **Lo que este archivo prueba, dicho sin adornos:** que la tuberia completa
  * aguanta las diez formas en que llega un mensaje real y devuelve el borrador
- * que corresponde, con el dato sensible fuera. **No prueba que el modelo
- * extraiga bien**: las respuestas de las fixtures estan escritas a mano porque
- * todavia no hay clave de API con la que grabar las de verdad.
+ * que corresponde, con el dato sensible fuera. Las respuestas de las fixtures
+ * son **grabadas del modelo de verdad** (3 de diciembre de 2026), asi que lo
+ * que entra a la tuberia aca es lo que contesta la API.
  *
- * El criterio del ticket dice "10 mensajes bancarios de prueba extraidos
- * correctamente". Con proveedor falso, lo que esta verificado es la mitad de la
- * tuberia que la aplicacion controla. La otra mitad —el modelo— la verifica
- * `ingesta_contrato.spec.ts`, que hoy no corre. Eso esta anotado en el Readme
- * como lo que falta y no como si estuviera hecho.
+ * **Lo que sigue sin probar:** que el modelo acierte manana. Una grabacion es
+ * una foto, y este test corre con proveedor falso a proposito: tiene que fallar
+ * cuando se rompe la tuberia, no cuando se cae la red. Al modelo lo mide
+ * `tests/functional/ingesta_contrato.spec.ts`, que corre a mano con `LLM_TEST=1`
+ * y una clave, y que paso contra la API el dia de la grabacion.
  */
 
 const proveedorQueContesta = (respuesta: string): ProveedorDeLlm => ({
@@ -39,6 +39,14 @@ test.group('ING-2 | los diez mensajes', () => {
       assert.equal(r.borrador.monto_cents.valor, caso.esperado.monto_cents)
       assert.equal(r.borrador.fecha?.valor ?? null, caso.esperado.fecha)
       assert.equal(r.borrador.pagador?.valor ?? null, caso.esperado.pagador)
+
+      // Donde el caso lo declara, la confianza del monto que sale de la tuberia
+      // —la del modelo **despues** de la regla de ING-4— tambien se fija. Es lo
+      // que hace que el caso de "12450 con cincuenta" sirva de algo: el modelo
+      // dijo "alta" y lo que tiene que llegar a la pantalla es "baja".
+      if (caso.confianzaDelMonto !== undefined) {
+        assert.equal(r.borrador.monto_cents.confianza, caso.confianzaDelMonto)
+      }
 
       // El dato sensible de la entrada no viajo: el filtro lo encontro antes de
       // la llamada. Se verifica caso por caso y no una sola vez, porque es la

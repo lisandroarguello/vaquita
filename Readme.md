@@ -260,13 +260,33 @@ entre ellos el que mueve el filtro de antes a despues de la llamada —el que
 distingue "filtra" de "filtra **antes de que el dato viaje**", que es el ticket
 entero— y el que deja la regla de confianza escrita pero sin enchufar.
 
-**Lo que no esta medido, y por que:** que el modelo extraiga bien. Las respuestas
-de las fixtures estan **escritas a mano, no grabadas**, porque no hay clave de
-API. El unico test que lo probaria es `tests/functional/ingesta_contrato.spec.ts`
-y hoy esta salteado. Por eso la ingesta **no figura en las secciones 1 y 4**: la
-regla de este Readme es que ahi solo va lo que se puede demostrar en el deploy,
-y esto no se puede hasta que haya clave. El estado ticket por ticket esta en
-10.1.
+**Lo que se midio contra el modelo de verdad:** el 3 de diciembre de 2026 se
+configuro una clave de API y se corrieron las diez entradas contra
+`claude-sonnet-5-5`. **Los diez montos y las diez fechas salieron exactos**, y el
+test de contrato (`tests/functional/ingesta_contrato.spec.ts`) paso. Las
+respuestas de las fixtures son desde entonces **grabadas, no escritas a mano**:
+lo que entra a la tuberia en los tests es lo que contesto la API.
+
+Dos cosas que esa corrida dejo a la vista, y que no estaban previstas:
+
+- En `Pagaste $ 8.750,50 a alias nafta.shell.ruta2`, el filtro de ING-7 reemplaza
+  el alias por `[alias]` **antes** de la llamada, y con eso se va la unica pista
+  de que lo que se pago fue nafta. El modelo contesto "Pago por transferencia"
+  con confianza `baja`, que es la respuesta correcta para lo que vio. Es el precio
+  del orden de la tuberia, y se paga a proposito: un alias afuera vale mas que una
+  descripcion adentro.
+- En la nota a mano "12450 con cincuenta" el modelo dedujo bien 1.245.050 y se
+  puso confianza `alta`. La regla de ING-4 la baja a `baja`. Es exactamente para
+  lo que existe, y ahora esta visto contra una respuesta real.
+
+**Lo que sigue sin estar medido:** que el modelo acierte manana. Una grabacion es
+una foto; el que mide al modelo es el test de contrato, que corre a mano. Y la
+clave esta **solo en local**: en el deploy no hay variable de entorno, asi que
+ahi el endpoint sigue degradando con `motivo: "sin_proveedor"`. Por eso la ingesta
+**no figura en las secciones 1 y 4**: la regla de este Readme es que ahi solo va
+lo que se puede demostrar en el deploy, y para eso faltan dos cosas —la clave como
+variable en Railway y la pantalla de revision de FE-5—. El estado ticket por
+ticket esta en 10.1.
 
 ---
 
@@ -435,7 +455,7 @@ graph TB
     DRAFT --> ESQUEMA
     DRAFT --> PROV
     ESQUEMA --> MONEY
-    PROV -.HTTP.-> LLM(("API del modelo<br/>sin clave hoy"))
+    PROV -.HTTP.-> LLM(("API del modelo<br/>con clave en local"))
 
     AUTH --> DB
     GRP --> DB
@@ -474,7 +494,7 @@ Es tambien donde va la mayor densidad de tests.
 **La frontera de la ingesta se dibujo antes de construirla, y aguanto.** Recibe
 texto y devuelve un borrador validado, sin que el resto del sistema sepa que
 existe un LLM: el endpoint de gastos no cambio ni una linea cuando la ingesta
-entro, y si manana no hubiera clave de API el producto funciona igual. Esa es la
+entro, y donde no hay clave de API —hoy, el deploy— el producto funciona igual. Esa es la
 prueba de que la frontera estaba bien puesta y no es una capa de adorno.
 
 **Los saldos se calculan, no se almacenan.** Un saldo materializado es una fuente
@@ -652,10 +672,17 @@ sobre todo para los endpoints de ingesta, que son los caros y no existen.
 > en navegador (el recorrido completo, los siete anchos de FE-7 y las reglas AA
 > de FE-8). Corren en CI en cada push.
 >
-> Y **uno salteado, que se informa como salteado y no como verde**: el test de
-> contrato contra la API del modelo (`ingesta_contrato.spec.ts`), que necesita
-> `LLM_TEST=1` y una clave. Mientras no corra, la extraccion real no esta
-> verificada; ver 10.1.
+> Y **lo que no corre en CI, informado como salteado y no como verde**: el test
+> de contrato contra la API del modelo (`ingesta_contrato.spec.ts`), que necesita
+> `LLM_TEST=1` y una clave. En CI no hay clave y no va a haberla; corrio a mano y
+> paso el 3 de diciembre de 2026 (ver 10.1).
+>
+> Dos de los tests de extremo a extremo son el espejo de eso: afirman que **sin**
+> clave el endpoint degrada con `motivo: "sin_proveedor"`, asi que se saltean
+> cuando hay una configurada en local. Son 553 pasando y 1 salteado en CI, y 551
+> pasando y 3 salteados en una maquina con clave. Un test que afirma lo contrario
+> de lo que la maquina tiene configurado no puede pasar: lo honesto es saltearlo y
+> decir que se salteo.
 
 La densidad de tests no se reparte pareja. Va donde esta el riesgo:
 
@@ -1173,7 +1200,7 @@ contable, grupos de mas de 15 personas, app movil nativa, e integracion bancaria
 | Estilos | Tailwind CSS + shadcn/ui — **sin aplicar** | Elegido y no usado: las pantallas son HTML sin estilar. Deuda declarada, con el motivo mas abajo |
 | Validacion de la salida del LLM | Zod — **en uso** (`app/ingesta/esquema_borrador.ts`) | VineJS valida la frontera HTTP y lanza, que es lo correcto ahi; esto parsea JSON que escribio un modelo y necesita un `safeParse` inspeccionable para poder degradar en vez de tirar un 500 |
 | Tests | Japa (el runner de Adonis) | Integracion y E2E sobre la app. El dominio es codigo puro: no depende del runner |
-| LLM | Anthropic (`app/ingesta/proveedor_anthropic.ts`), **sin clave configurada** | El modulo de ingesta esta construido y testeado con proveedor inyectado; sin `ANTHROPIC_API_KEY` el endpoint degrada con `motivo: "sin_proveedor"` y la carga manual sigue andando. **La extraccion contra un modelo de verdad no esta verificada**: ver 10.1 |
+| LLM | Anthropic `claude-sonnet-5-5` (`app/ingesta/proveedor_anthropic.ts`), **con clave en local, sin clave en el deploy** | Proveedor inyectado. La extraccion contra el modelo de verdad **esta verificada**: los diez mensajes de ING-2 y el test de contrato corrieron contra la API el 3-dic-2026, y las fixtures son grabadas. Sin `ANTHROPIC_API_KEY` —el caso del deploy— el endpoint degrada con `motivo: "sin_proveedor"` y la carga manual sigue andando: ver 10.1 |
 | Despliegue | Contenedor + Postgres gestionado (Neon) | Una imagen con el frontend adentro: un solo servicio, cero CORS. El CI la construye y la arranca en cada push |
 
 **Por que este stack y no otro.** Es el mismo que usa FlowSync, el proyecto sobre
@@ -1410,7 +1437,7 @@ Y los tickets:
 | ID | Titulo | Criterio de hecho |
 |---|---|---|
 | **ING-1** ✅ | Esquema Zod del borrador y su contrato | `app/ingesta/esquema_borrador.ts`. Lo que no valida no se persiste **por construccion**: el modulo no importa ningun repositorio, no hay con que guardar. 20 tests contra JSON hostil |
-| **ING-2** 🟡 | Extraccion desde texto pegado | La tuberia y el endpoint `POST /drafts/text` estan, con los 10 mensajes pasando. **Falta lo que no se puede fingir**: que un modelo de verdad los extraiga. Las respuestas de las fixtures estan escritas a mano, no grabadas |
+| **ING-2** ✅ | Extraccion desde texto pegado | La tuberia, el endpoint `POST /drafts/text` y los 10 mensajes, con **respuestas grabadas del modelo de verdad**: los diez montos y las diez fechas exactos, y el test de contrato pasando contra la API (3-dic-2026) |
 | **ING-3** | Extraccion desde imagen de ticket | Carga, extraccion y borrado al cerrar el borrador |
 | **ING-4** 🟡 | Niveles de confianza por campo | El esquema **exige** `{valor, confianza}` por campo, el prompt la pide con criterio explicito, y encima va una **regla determinista que no le pregunta al modelo**: si el monto no aparece textualmente en la entrada, la confianza baja a `baja` aunque el modelo diga `alta` (`app/ingesta/confianza.ts`, 15 tests, 6 mutantes). Falta la pantalla que las marque, que es FE-5 |
 | **ING-5** | Sugerencia de participantes por historial | Propone el reparto mas frecuente para ese tipo de gasto en ese grupo |
@@ -1422,17 +1449,26 @@ Y los tickets:
 Porque **no se puede demostrar en el deploy**, y la regla de este Readme es que
 ahi solo va lo que se puede mostrar funcionando en 30 segundos.
 
-Lo que falta es una sola cosa: **una clave de API**. Sin `ANTHROPIC_API_KEY` el
-endpoint contesta 200 con `motivo: "sin_proveedor"` —que es el comportamiento
-correcto de ING-6 y esta testeado— pero no extrae nada. Con clave, lo que
-quedaria por verificar antes de prometerlo es el test de contrato
-(`LLM_TEST=1 node ace test functional --files=ingesta_contrato`), que es el unico
-que mide al modelo y no a la tuberia.
+**La extraccion ya no es lo que falta.** El 3 de diciembre de 2026 se configuro
+una clave en local, el test de contrato
+(`LLM_TEST=1 node ace test functional --files=ingesta_contrato`) paso contra la
+API, y los diez mensajes de ING-2 se volvieron a grabar: montos y fechas exactos
+en los diez. Eso esta medido y dicho en 3.3.
 
-Y faltaria FE-5: la pantalla donde el borrador se revisa y los campos de
-confianza baja no se guardan sin confirmacion explicita. Un endpoint que extrae
-sin pantalla que lo use no es una funcion del producto; es una pieza. Por eso
-figura como pieza.
+Faltan dos cosas, y son las dos que hacen la diferencia entre una pieza y una
+funcion del producto:
+
+1. **La clave como variable de entorno en Railway.** En el deploy no esta, asi
+   que ahi el endpoint contesta 200 con `motivo: "sin_proveedor"` —que es el
+   comportamiento correcto de ING-6 y esta testeado— pero no extrae nada. No se
+   subio todavia porque las credenciales de demo de este Readme son publicas, y
+   con la clave puesta cualquiera que entre puede gastar del credito de la cuenta.
+   Es una decision de quien paga, no un olvido.
+2. **FE-5**: la pantalla donde el borrador se revisa y los campos de confianza
+   baja no se guardan sin confirmacion explicita. Un endpoint que extrae sin
+   pantalla que lo use no es una funcion del producto; es una pieza.
+
+Por eso figura como pieza.
 
 ### Frontend
 
