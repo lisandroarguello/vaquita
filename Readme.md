@@ -240,9 +240,9 @@ distincion no es un tecnicismo, asi que va completa:
 4. **parsear y validar** con Zod (ING-1) — `safeParse`, nunca una excepcion;
 5. **devolver siempre un resultado**: `extraerBorrador` no lanza.
 
-Ante timeout, 429, red caida, JSON invalido, respuesta que no cumple el esquema
-o falta de clave de API, la respuesta es **200 con `degradado: true` y un
-motivo**, nunca un 500 (ING-6): un fallo del modelo no es un fallo de la
+Ante timeout, 429, red caida, JSON invalido, respuesta que no cumple el esquema,
+falta de clave de API, o un texto donde **no hay ningun gasto que extraer**, la
+respuesta es **200 con `degradado: true` y un motivo**, nunca un 500 (ING-6): un fallo del modelo no es un fallo de la
 aplicacion, y la pantalla de carga manual queda utilizable.
 
 A eso se suma un sexto paso que no depende del modelo: **la regla determinista de
@@ -251,11 +251,11 @@ monto baja a `baja` aunque el modelo haya dicho `alta`. Solo baja, nunca sube: e
 que leyo el texto completo fue el modelo. Y se compara contra el texto
 **filtrado**, el que el modelo vio, no contra el original.
 
-**Lo que esta medido:** 77 tests, con proveedor falso, sobre el filtro (incluidos
+**Lo que esta medido:** 84 tests, con proveedor falso, sobre el filtro (incluidos
 los falsos positivos que no se pueden enmascarar), el esquema contra JSON hostil
 —markdown alrededor, truncado, monto como texto, monto con decimales, confianza
-faltante, fecha que no existe—, los seis motivos de degradacion, la regla de
-confianza y los diez mensajes bancarios de ING-2. Y 24 mutantes, todos acusados,
+faltante, fecha que no existe—, los siete motivos de degradacion, la regla de
+confianza y los diez mensajes bancarios de ING-2. Y 28 mutantes, todos acusados,
 entre ellos el que mueve el filtro de antes a despues de la llamada —el que
 distingue "filtra" de "filtra **antes de que el dato viaje**", que es el ticket
 entero— y el que deja la regla de confianza escrita pero sin enchufar.
@@ -667,8 +667,8 @@ sobre todo para los endpoints de ingesta, que son los caros y no existen.
 
 ### 5.7 Tests
 
-> Plantilla oficial 2.6. **553 tests** hoy: 243 unitarios (166 de dominio y 77
-> de la ingesta), 49 de esquema, 108 de extremo a extremo, 132 del frontend y 21
+> Plantilla oficial 2.6. **562 tests** hoy: 250 unitarios (166 de dominio y 84
+> de la ingesta), 51 de esquema, 108 de extremo a extremo, 132 del frontend y 21
 > en navegador (el recorrido completo, los siete anchos de FE-7 y las reglas AA
 > de FE-8). Corren en CI en cada push.
 >
@@ -679,7 +679,7 @@ sobre todo para los endpoints de ingesta, que son los caros y no existen.
 >
 > Dos de los tests de extremo a extremo son el espejo de eso: afirman que **sin**
 > clave el endpoint degrada con `motivo: "sin_proveedor"`, asi que se saltean
-> cuando hay una configurada en local. Son 553 pasando y 1 salteado en CI, y 551
+> cuando hay una configurada en local. Son 562 pasando y 1 salteado en CI, y 560
 > pasando y 3 salteados en una maquina con clave. Un test que afirma lo contrario
 > de lo que la maquina tiene configurado no puede pasar: lo honesto es saltearlo y
 > decir que se salteo.
@@ -1441,7 +1441,7 @@ Y los tickets:
 | **ING-3** | Extraccion desde imagen de ticket | Carga, extraccion y borrado al cerrar el borrador |
 | **ING-4** 🟡 | Niveles de confianza por campo | El esquema **exige** `{valor, confianza}` por campo, el prompt la pide con criterio explicito, y encima va una **regla determinista que no le pregunta al modelo**: si el monto no aparece textualmente en la entrada, la confianza baja a `baja` aunque el modelo diga `alta` (`app/ingesta/confianza.ts`, 15 tests, 6 mutantes). Falta la pantalla que las marque, que es FE-5 |
 | **ING-5** | Sugerencia de participantes por historial | Propone el reparto mas frecuente para ese tipo de gasto en ese grupo |
-| **ING-6** ✅ | Degradacion ante fallo o timeout | Espera maxima de 15 s por carrera y no por confianza en el proveedor; seis motivos distintos; **siempre 200**. `extraerBorrador` no lanza, y hay un test dedicado a esa afirmacion porque el controlador la da por cierta |
+| **ING-6** ✅ | Degradacion ante fallo o timeout | Espera maxima de 15 s por carrera y no por confianza en el proveedor; **siete** motivos distintos, entre ellos `sin_datos` —el modelo leyo el texto y dijo que no hay un gasto—, que es distinto de "contesto algo roto" y se arreglo el 3-dic despues de verlo en vivo; **siempre 200**. `extraerBorrador` no lanza, y hay un test dedicado a esa afirmacion porque el controlador la da por cierta |
 | **ING-7** ✅ | Filtro de datos sensibles | CBU/CVU (22 digitos), tarjeta (validada por **Luhn**) y alias detras de su palabra clave. Corre **dos veces, y la primera antes de llamar al modelo**; 15 tests, la mitad de ellos de lo que no se puede enmascarar |
 
 #### 10.1 Por que la ingesta no esta en las secciones 1 a 4

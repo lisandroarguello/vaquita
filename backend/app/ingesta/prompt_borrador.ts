@@ -40,7 +40,8 @@ Reglas:
 - Si un dato no esta en el texto, el campo entero va en null. No lo inventes:
   null es una respuesta correcta y util; un dato inventado no.
 - "fecha" y "pagador" admiten null. "descripcion" y "monto_cents" no: si no
-  podes determinar el monto, devolve null en todo el objeto.
+  podes determinar el monto, contesta exactamente la palabra null y nada mas,
+  sin objeto alrededor y sin explicacion.
 - La confianza es "alta" solo si el dato esta textualmente en la entrada;
   "media" si lo deducis sin ambiguedad; "baja" si estas adivinando entre
   alternativas.

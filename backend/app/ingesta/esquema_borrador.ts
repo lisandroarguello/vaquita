@@ -80,8 +80,18 @@ export const esquemaBorrador = z.object({
 
 export type BorradorDeGasto = z.infer<typeof esquemaBorrador>
 
-/** Los motivos son un conjunto cerrado: ING-6 los traduce a lo que ve el usuario. */
-export type MotivoDeRechazo = 'no_es_json' | 'no_cumple_el_esquema'
+/**
+ * Los motivos son un conjunto cerrado: ING-6 los traduce a lo que ve el usuario.
+ *
+ * **`sin_datos` no es una respuesta rota**, y por eso es un motivo propio: es la
+ * que el prompt le pide al modelo cuando no puede determinar el monto. Hasta el
+ * 3 de diciembre caia en `no_es_json`, que decia "el modelo contesto basura"
+ * cuando el modelo habia obedecido. La pantalla de FE-5 traduce esto, y "no
+ * entendi lo que pegaste" no le pide a la persona lo mismo que "fallo el formato
+ * de la respuesta": lo primero se arregla escribiendo mejor el mensaje, lo
+ * segundo no se arregla con nada que ella pueda hacer.
+ */
+export type MotivoDeRechazo = 'no_es_json' | 'no_cumple_el_esquema' | 'sin_datos'
 
 export type ResultadoDeParseo =
   | { ok: true; borrador: BorradorDeGasto }
@@ -115,7 +125,35 @@ function recortarJson(crudo: string): string | null {
   return crudo.slice(desde, hasta + 1)
 }
 
+/**
+ * El modelo dijo "no hay un gasto aca", que es lo que el prompt le pide cuando
+ * no puede determinar el monto.
+ *
+ * **Se reconoce por igualdad y no por contenido, y esa es la parte importante.**
+ * Buscar la palabra adentro del texto haria que cualquier explicacion del modelo
+ * que la mencione —"no puedo extraerlo, devuelvo null"— se informe como "no hay
+ * datos", y un fallo de formato quedaria escondido detras de un mensaje
+ * tranquilizador. Un chequeo que muestra "no pude mirar" como "todo bien" se
+ * apaga solo. Hay un test que fija ese limite.
+ */
+function dijoQueNoHayDatos(crudo: string): boolean {
+  const sinMarkdown = crudo
+    .trim()
+    .replace(/^```[a-z]*\s*/i, '')
+    .replace(/```$/, '')
+    .trim()
+  return sinMarkdown === 'null'
+}
+
 export function parsearBorrador(crudo: string): ResultadoDeParseo {
+  if (dijoQueNoHayDatos(crudo)) {
+    return {
+      ok: false,
+      motivo: 'sin_datos',
+      detalle: 'el modelo contesto que no hay un gasto que extraer',
+    }
+  }
+
   const recortado = recortarJson(crudo)
   if (recortado === null) {
     return {

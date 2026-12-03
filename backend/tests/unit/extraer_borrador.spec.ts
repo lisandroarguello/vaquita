@@ -212,6 +212,26 @@ test.group('ING-6 | ninguna falla del modelo es una falla de la aplicacion', () 
     assert.equal(r.motivo, 'no_es_json')
   })
 
+  test('"no hay datos" llega a la pantalla como sin_datos, no como JSON roto', async ({
+    assert,
+  }) => {
+    /**
+     * El caso salio de levantar la aplicacion y pegar una nota de verdad:
+     * "Compramos el asado y la bebida, 23 mil y monedas, lo puso Sol el viernes".
+     * El modelo contesto `null`, que es lo que el prompt le pide cuando no puede
+     * determinar el monto, y la tuberia lo informaba como `no_es_json`: le echaba
+     * la culpa al formato de una respuesta que habia obedecido.
+     *
+     * El motivo es lo unico que FE-5 tiene para decidir que mensaje mostrar, asi
+     * que un motivo que miente es una pantalla que miente.
+     */
+    const { proveedor } = proveedorQueContesta('null')
+    const r = await extraerBorrador('23 mil y monedas', proveedor)
+    assert.isTrue(r.degradado)
+    assert.equal(r.motivo, 'sin_datos')
+    assert.isNull(r.borrador)
+  })
+
   test('una respuesta que no cumple el esquema degrada y no persiste nada', async ({ assert }) => {
     const { proveedor } = proveedorQueContesta(JSON.stringify({ descripcion: 'sin confianza' }))
     const r = await extraerBorrador('t', proveedor)

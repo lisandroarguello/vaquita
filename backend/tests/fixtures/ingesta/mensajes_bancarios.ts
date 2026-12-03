@@ -5,8 +5,11 @@
  * ## Que son estas respuestas
  *
  * Son grabadas, no escritas a mano: salieron de correr las diez entradas contra
- * `claude-sonnet-5-5` el 3 de diciembre de 2026, con el mismo prompt y el mismo
- * filtro que usa la aplicacion. Hasta ese dia estuvieron escritas a mano —no
+ * `claude-sonnet-5-5` el 3 de diciembre de 2026, con el mismo filtro que usa la
+ * aplicacion. Ese mismo dia, mas tarde, el prompt cambio —la regla de "si no
+ * podes determinar el monto, contesta null y nada mas"—, asi que las diez se
+ * volvieron a correr para ver si algo se movia: **los diez montos y las diez
+ * fechas siguieron saliendo exactos**. Hasta ese dia estuvieron escritas a mano —no
  * habia clave de API— y el Readme lo decia asi. Ahora no hace falta la
  * aclaracion: esto es lo que contesto el modelo.
  *

@@ -222,3 +222,77 @@ test.group('ING-1 | los campos que faltan o vienen mal', () => {
     }
   })
 })
+
+/**
+ * `sin_datos` — el modelo contesto que no hay nada que extraer.
+ *
+ * Esto no es una respuesta rota: es la respuesta que el prompt le pide cuando no
+ * puede determinar el monto. Hasta el 3 de diciembre caia en `no_es_json`, que
+ * es mentira —el modelo no contesto basura, contesto "no se puede"— y es el
+ * motivo que FE-5 va a traducir a un mensaje. "No entendi el mensaje" y "fallo
+ * el formato de la respuesta" no le piden lo mismo a quien esta mirando.
+ *
+ * Se encontro levantando la aplicacion y pegando una nota de verdad:
+ * "Compramos el asado y la bebida, 23 mil y monedas". El modelo contesto `null`.
+ */
+test.group('ING-1 | cuando el modelo dice que no hay datos', () => {
+  test('un null pelado es sin_datos y no no_es_json', ({ assert }) => {
+    const r = parsearBorrador('null')
+    assert.isFalse(r.ok)
+    if (r.ok) return
+    assert.equal(r.motivo, 'sin_datos')
+  })
+
+  test('tambien con espacios y saltos de linea alrededor', ({ assert }) => {
+    const r = parsearBorrador('  null\n')
+    assert.isFalse(r.ok)
+    if (r.ok) return
+    assert.equal(r.motivo, 'sin_datos')
+  })
+
+  test('tambien dentro de un bloque de markdown, que es como contesta a veces', ({ assert }) => {
+    const r = parsearBorrador('```json\nnull\n```')
+    assert.isFalse(r.ok)
+    if (r.ok) return
+    assert.equal(r.motivo, 'sin_datos')
+  })
+
+  test('y con el bloque de markdown precedido por un salto de linea', ({ assert }) => {
+    /**
+     * Este caso existe por un mutante: sacar el `trim()` **previo** a las
+     * expresiones del markdown sobrevivia, porque el `trim()` final tapaba la
+     * diferencia con las entradas que habia. Con un salto de linea adelante, el
+     * ancla `^` del bloque ya no engancha y la diferencia se ve. Es la unica
+     * entrada de este grupo que distingue los dos recortes.
+     */
+    const r = parsearBorrador('\n```json\nnull\n```\n')
+    assert.isFalse(r.ok)
+    if (r.ok) return
+    assert.equal(r.motivo, 'sin_datos')
+  })
+
+  test('una frase que contiene la palabra null NO es sin_datos', ({ assert }) => {
+    /**
+     * El limite del reconocimiento, y va en un test porque es donde este cambio
+     * se puede volver peligroso: si "null" se buscara por contenido, cualquier
+     * explicacion del modelo que la mencione se informaria como "no hay datos" y
+     * un fallo de formato quedaria escondido detras de un mensaje tranquilizador.
+     * Un chequeo que muestra "no pude mirar" como "todo bien" es peor que no
+     * tenerlo.
+     */
+    const r = parsearBorrador('No puedo extraer el gasto, devuelvo null')
+    assert.isFalse(r.ok)
+    if (r.ok) return
+    assert.equal(r.motivo, 'no_es_json')
+  })
+
+  test('un objeto con los campos en null sigue siendo no_cumple_el_esquema', ({ assert }) => {
+    // Distinto caso: aca el modelo si entrego un objeto, pero sin lo que el
+    // borrador necesita. El esquema es el que tiene que rechazarlo, y el motivo
+    // tiene que seguir nombrando al esquema.
+    const r = parsearBorrador('{"descripcion":null,"monto_cents":null,"fecha":null,"pagador":null}')
+    assert.isFalse(r.ok)
+    if (r.ok) return
+    assert.equal(r.motivo, 'no_cumple_el_esquema')
+  })
+})
