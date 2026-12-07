@@ -1,3 +1,4 @@
+import type { ImagenParaElModelo } from './imagen.js'
 import type { PedidoDeExtraccion } from './proveedor.js'
 
 /**
@@ -51,4 +52,38 @@ Reglas:
 
 export function armarPedido(texto: string): PedidoDeExtraccion {
   return { sistema: SISTEMA, usuario: `Texto a extraer:\n\n${texto}` }
+}
+
+/**
+ * ING-3 — el mismo contrato de salida, para una foto.
+ *
+ * **La forma del JSON y las reglas de centavos y confianza no se repiten**: se
+ * reusan de `SISTEMA`. Escribirlas dos veces es garantizar que un dia cambien
+ * en un solo lado, y el sintoma seria que la extraccion por foto devuelve pesos
+ * mientras la de texto devuelve centavos.
+ *
+ * Lo que se agrega es lo que solo pasa con una imagen: que el total no es el
+ * primer numero que se ve, y que una foto puede estar ilegible —caso en el que
+ * la respuesta correcta es `null` y no un numero adivinado—.
+ */
+export const SISTEMA_IMAGEN = `${SISTEMA}
+
+La entrada es una FOTO de un ticket, comprobante o pantalla, no un texto.
+
+Reglas adicionales para una imagen:
+
+- El monto es el TOTAL del comprobante, no el primer numero que aparezca ni el
+  de un renglon suelto. Si hay varios totales (subtotal, impuestos, total),
+  tomas el total final.
+- La descripcion es el comercio o que se compro, lo que se lea mejor.
+- Si la foto esta borrosa, cortada o no se entiende el total, contesta
+  exactamente la palabra null. Un numero adivinado de una foto ilegible es peor
+  que no contestar: nadie lo va a revisar.`
+
+export function armarPedidoDeImagen(imagen: ImagenParaElModelo): PedidoDeExtraccion {
+  return {
+    sistema: SISTEMA_IMAGEN,
+    usuario: 'Extrae el gasto de esta imagen.',
+    imagen,
+  }
 }

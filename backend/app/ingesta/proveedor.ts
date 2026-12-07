@@ -1,3 +1,5 @@
+import type { ImagenParaElModelo } from './imagen.js'
+
 /**
  * La frontera de la ingesta: lo unico que el resto del sistema sabe de un LLM.
  *
@@ -23,6 +25,15 @@
 export interface PedidoDeExtraccion {
   sistema: string
   usuario: string
+
+  /**
+   * ING-3. Cuando viene, el proveedor la manda **junto** con `usuario` en el
+   * mismo turno: es la foto sobre la que la instruccion habla, no un pedido
+   * aparte. Opcional y no un segundo metodo `extraerDeImagen` a proposito: la
+   * espera maxima, la clasificacion del error y el parseo son los mismos, y
+   * duplicar el metodo duplicaria tambien los dos proveedores de test.
+   */
+  imagen?: ImagenParaElModelo
 }
 
 export interface ProveedorDeLlm {

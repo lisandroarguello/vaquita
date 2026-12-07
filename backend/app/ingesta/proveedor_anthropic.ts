@@ -35,6 +35,30 @@ const VERSION_API = '2023-06-01'
  */
 const MAXIMO_DE_SALIDA = 1024
 
+/**
+ * ING-3 — el turno del usuario, con la foto adentro cuando hay foto.
+ *
+ * **La imagen va antes del texto**, y no es estetica: la documentacion de
+ * Anthropic recomienda ese orden porque el modelo lee la instruccion sabiendo
+ * ya sobre que objeto se le habla. Sin imagen se manda la cadena pelada y no un
+ * arreglo de un solo bloque: es la misma peticion que antes de ING-3, asi que
+ * la extraccion por texto no cambia de forma al agregar la de imagen.
+ */
+function contenidoDelTurno(pedido: PedidoDeExtraccion) {
+  if (pedido.imagen === undefined) return pedido.usuario
+  return [
+    {
+      type: 'image',
+      source: {
+        type: 'base64',
+        media_type: pedido.imagen.medio,
+        data: pedido.imagen.base64,
+      },
+    },
+    { type: 'text', text: pedido.usuario },
+  ]
+}
+
 export class ProveedorAnthropic implements ProveedorDeLlm {
   readonly nombre: string
 
@@ -60,7 +84,7 @@ export class ProveedorAnthropic implements ProveedorDeLlm {
         model: this.#modelo,
         max_tokens: MAXIMO_DE_SALIDA,
         system: pedido.sistema,
-        messages: [{ role: 'user', content: pedido.usuario }],
+        messages: [{ role: 'user', content: contenidoDelTurno(pedido) }],
       }),
     })
 

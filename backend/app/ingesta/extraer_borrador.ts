@@ -1,10 +1,11 @@
 import { filtrarSensible } from './filtro_sensible.js'
 import { parsearBorrador } from './esquema_borrador.js'
-import { armarPedido } from './prompt_borrador.js'
+import { armarPedido, armarPedidoDeImagen } from './prompt_borrador.js'
 import { bajarConfianzaSiElMontoNoEsta } from './confianza.js'
 import type { BorradorDeGasto, MotivoDeRechazo } from './esquema_borrador.js'
 import type { Hallazgo } from './filtro_sensible.js'
-import type { ProveedorDeLlm } from './proveedor.js'
+import type { ImagenParaElModelo } from './imagen.js'
+import type { PedidoDeExtraccion, ProveedorDeLlm } from './proveedor.js'
 
 /**
  * ING-2 y ING-6 — la tuberia de extraccion completa, y la unica que degrada.
@@ -41,6 +42,14 @@ export interface Extraccion {
   motivo?: MotivoDeDegradacion
   /** Que se enmascaro, para poder decirselo al usuario. Nunca el dato en si. */
   hallazgos: Hallazgo[]
+  /**
+   * ING-3 y ING-7. `false` cuando la entrada fue una imagen: un CBU en una foto
+   * son pixeles y no hay nada que enmascarar antes de mandarla. Va en el
+   * resultado en vez de quedar sabido en el codigo porque la pantalla tiene que
+   * poder avisar que lo que se manda sale tal cual. Un filtro que no corrio y
+   * no se informa se lee como un filtro que corrio y no encontro nada.
+   */
+  filtradaLaEntrada: boolean
 }
 
 export interface OpcionesDeExtraccion {
@@ -73,11 +82,83 @@ export async function extraerBorrador(
   opciones: OpcionesDeExtraccion = {}
 ): Promise<Extraccion> {
   const { texto: limpio, hallazgos } = filtrarSensible(texto)
+  return ejecutar({
+    pedido: armarPedido(limpio),
+    proveedor,
+    opciones,
+    hallazgosDeEntrada: hallazgos,
+    filtradaLaEntrada: true,
+    /**
+     * ING-4 compara contra `limpio` —el texto **filtrado**, el que vio el
+     * modelo— y no contra el original. Si se comparara contra el original, un
+     * monto que el filtro enmascaro podria contar como "textualmente presente"
+     * para un modelo que nunca lo vio.
+     */
+    textoQueVioElModelo: limpio,
+  })
+}
+
+/**
+ * ING-3 — la misma tuberia, con una foto en lugar de un texto.
+ *
+ * **Las dos diferencias estan en los argumentos y no en el cuerpo**, que es lo
+ * que se queria: `filtradaLaEntrada: false` porque ING-7 no se puede aplicar a
+ * pixeles, y `textoQueVioElModelo: ''` porque no hubo texto de entrada.
+ *
+ * Ese segundo argumento tiene una consecuencia buscada y conviene decirla:
+ * sobre una cadena vacia, la regla de ING-4 nunca encuentra el monto, asi que
+ * **el monto leido de una foto siempre queda en confianza `baja`** y FE-5
+ * obliga a confirmarlo. No es una regla nueva: es la misma regla aplicada a una
+ * entrada donde no hay nada que verificar. La alternativa —saltear ING-4— seria
+ * creerle al modelo el "alta" que se pone solo, justo en el campo que es dinero
+ * y en la entrada mas dificil de leer que acepta el sistema.
+ */
+export async function extraerBorradorDeImagen(
+  imagen: ImagenParaElModelo,
+  proveedor: ProveedorDeLlm | null,
+  opciones: OpcionesDeExtraccion = {}
+): Promise<Extraccion> {
+  return ejecutar({
+    pedido: armarPedidoDeImagen(imagen),
+    proveedor,
+    opciones,
+    hallazgosDeEntrada: [],
+    filtradaLaEntrada: false,
+    textoQueVioElModelo: '',
+  })
+}
+
+interface Corrida {
+  pedido: PedidoDeExtraccion
+  proveedor: ProveedorDeLlm | null
+  opciones: OpcionesDeExtraccion
+  hallazgosDeEntrada: Hallazgo[]
+  filtradaLaEntrada: boolean
+  textoQueVioElModelo: string
+}
+
+/**
+ * El nucleo: llamar con tope de espera, filtrar la salida, parsear y degradar.
+ *
+ * Esta compartido entre texto e imagen a proposito. Lo que esta funcion decide
+ * —cuanto se espera, como se clasifica un error, que se enmascara a la vuelta,
+ * que motivo se informa— no depende de si la entrada fue una foto, y tenerlo
+ * dos veces seria tener dos versiones de la parte peligrosa, con una sola
+ * testeada de verdad.
+ */
+async function ejecutar(corrida: Corrida): Promise<Extraccion> {
+  const { pedido, proveedor, opciones, hallazgosDeEntrada, filtradaLaEntrada } = corrida
 
   if (proveedor === null) {
     // Es el estado real mientras no haya clave de API configurada. Degradado y
     // 200, no 500: no hay nada roto, hay algo no configurado.
-    return { borrador: null, degradado: true, motivo: 'sin_proveedor', hallazgos }
+    return {
+      borrador: null,
+      degradado: true,
+      motivo: 'sin_proveedor',
+      hallazgos: hallazgosDeEntrada,
+      filtradaLaEntrada,
+    }
   }
 
   const reloj = new AbortController()
@@ -96,7 +177,7 @@ export async function extraerBorrador(
      * dejarlo abierto. Las dos cosas, no una.
      */
     crudo = await Promise.race([
-      proveedor.extraer(armarPedido(limpio), reloj.signal),
+      proveedor.extraer(pedido, reloj.signal),
       new Promise<never>((_, rechazar) => {
         reloj.signal.addEventListener('abort', () =>
           rechazar(reloj.signal.reason ?? new SeAgotoLaEspera('se agoto la espera'))
@@ -104,32 +185,42 @@ export async function extraerBorrador(
       }),
     ])
   } catch (error) {
-    return { borrador: null, degradado: true, motivo: clasificar(error), hallazgos }
+    return {
+      borrador: null,
+      degradado: true,
+      motivo: clasificar(error),
+      hallazgos: hallazgosDeEntrada,
+      filtradaLaEntrada,
+    }
   } finally {
     clearTimeout(corte)
   }
 
-  // Segunda pasada del filtro. No es redundante: el modelo puede inventar un
-  // numero con forma de CBU, o reconstruir uno que la primera pasada no
-  // reconocio. Los hallazgos de las dos se acumulan.
+  /**
+   * El filtro de la salida. No es redundante con el de la entrada: el modelo
+   * puede inventar un numero con forma de CBU, o reconstruir uno que la primera
+   * pasada no reconocio. Y en el camino de imagen es el **unico** filtro que
+   * hay: es el que agarra el CBU que el modelo transcribio del ticket.
+   */
   const salida = filtrarSensible(crudo)
-  const todos = [...hallazgos, ...salida.hallazgos]
+  const todos = [...hallazgosDeEntrada, ...salida.hallazgos]
 
   const parseado = parsearBorrador(salida.texto)
   if (!parseado.ok) {
-    return { borrador: null, degradado: true, motivo: parseado.motivo, hallazgos: todos }
+    return {
+      borrador: null,
+      degradado: true,
+      motivo: parseado.motivo,
+      hallazgos: todos,
+      filtradaLaEntrada,
+    }
   }
 
-  /**
-   * ING-4, el ultimo paso: la regla determinista sobre la confianza del monto.
-   *
-   * Se compara contra `limpio` —el texto **filtrado**, el que vio el modelo— y
-   * no contra el original. Si se comparara contra el original, un monto que el
-   * filtro enmascaro podria contar como "textualmente presente" para un modelo
-   * que nunca lo vio, y la confianza quedaria alta por un dato que no estuvo en
-   * la entrada de la llamada.
-   */
-  const conConfianzaAjustada = bajarConfianzaSiElMontoNoEsta(parseado.borrador, limpio)
+  // ING-4, el ultimo paso: la regla determinista sobre la confianza del monto.
+  const conConfianzaAjustada = bajarConfianzaSiElMontoNoEsta(
+    parseado.borrador,
+    corrida.textoQueVioElModelo
+  )
 
-  return { borrador: conConfianzaAjustada, degradado: false, hallazgos: todos }
+  return { borrador: conConfianzaAjustada, degradado: false, hallazgos: todos, filtradaLaEntrada }
 }

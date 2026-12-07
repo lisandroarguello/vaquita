@@ -47,6 +47,7 @@ router
      * despues, por el `POST /expenses` de siempre.
      */
     router.post('/drafts/text', [DraftsController, 'desdeTexto']).use(middleware.auth())
+    router.post('/drafts/image', [DraftsController, 'desdeImagen']).use(middleware.auth())
 
     router.get('/groups', [GroupsController, 'index']).use(middleware.auth())
     router.post('/groups', [GroupsController, 'store']).use(middleware.auth())
