@@ -478,8 +478,11 @@ testeable algo no deterministico: los tests inyectan proveedores que contestan
 basura, que tardan para siempre, que devuelven 429 o que ignoran la señal de
 aborto. Nada de eso se puede provocar a voluntad contra una API de verdad.
 
-Lo que sigue sin existir es el **object storage** para las imagenes de tickets
-(ING-3), que es otra pieza y esta en la seccion 10.
+**La imagen de un ticket tampoco toca la base, ni un disco.** Entra por el
+cuerpo del pedido, va al modelo y se descarta: no hay object storage y **no hace
+falta**, porque nada de lo que ING-3 hace necesita volver a mirar la foto. Es la
+misma decision que la de arriba y tiene el mismo efecto: el criterio "borrado al
+cerrar el borrador" no depende de que alguien se acuerde de borrar.
 
 ### 5.2 Por que asi
 
@@ -903,6 +906,7 @@ responde es peor que una fila que falta.
 | `GET` | `/groups/{id}/settlement` | Plan minimo de transferencias |
 | `POST` | `/groups/{id}/payments` | Marca una transferencia como hecha |
 | `POST` | `/drafts/text` | ING-2 — borrador de gasto desde texto pegado. **Siempre 200**, con `degradado` y `motivo`; no persiste nada |
+| `POST` | `/drafts/image` | ING-3 — lo mismo desde una foto (`imagen_base64`). **422** si los bytes no son una imagen de un formato que el modelo lee, **antes** de llamarlo; si lo son, siempre 200. La respuesta trae `entrada_filtrada: false`: a una foto no se le puede aplicar ING-7 |
 
 ### Autenticacion (API-1)
 
@@ -1446,7 +1450,7 @@ Y los tickets:
 |---|---|---|
 | **ING-1** ✅ | Esquema Zod del borrador y su contrato | `app/ingesta/esquema_borrador.ts`. Lo que no valida no se persiste **por construccion**: el modulo no importa ningun repositorio, no hay con que guardar. 20 tests contra JSON hostil |
 | **ING-2** ✅ | Extraccion desde texto pegado | La tuberia, el endpoint `POST /drafts/text` y los 10 mensajes, con **respuestas grabadas del modelo de verdad**: los diez montos y las diez fechas exactos, y el test de contrato pasando contra la API (3-dic-2026) |
-| **ING-3** | Extraccion desde imagen de ticket | Carga, extraccion y borrado al cerrar el borrador |
+| **ING-3** ✅ | Extraccion desde imagen de ticket | `POST /drafts/image`. **El formato lo deciden los bytes y no el cliente**: `app/ingesta/imagen.ts` no recibe el `content-type` ni le cree al prefijo de data-url, y WEBP se verifica tambien en el byte 8 porque WAV y AVI tambien son RIFF. Una imagen invalida es **422 antes de llamar al modelo**, no un 200 degradado: un pdf mandado como foto es un cliente que pidio mal, y rechazarlo antes es lo que evita pagar una llamada. Las dos diferencias con el texto estan declaradas en la respuesta y no sabidas: `entrada_filtrada: false` (ING-7 no se aplica a pixeles) y el monto **siempre** en confianza `baja` (ING-4 no tiene texto contra el que comparar). 13 tests nuevos y 12 mutantes. **El "borrado al cerrar el borrador" del criterio se cumple por construccion: la imagen no se guarda en ningun lado**, viaja al modelo y se descarta |
 | **ING-4** ✅ | Niveles de confianza por campo | El esquema **exige** `{valor, confianza}` por campo, el prompt la pide con criterio explicito, y encima va una **regla determinista que no le pregunta al modelo**: si el monto no aparece textualmente en la entrada, la confianza baja a `baja` aunque el modelo diga `alta` (`app/ingesta/confianza.ts`, 15 tests, 6 mutantes). Y la pantalla que las marca es FE-5, que ya esta: un campo en baja no se puede dar por bueno sin confirmarlo |
 | **ING-5** | Sugerencia de participantes por historial | Propone el reparto mas frecuente para ese tipo de gasto en ese grupo |
 | **ING-6** ✅ | Degradacion ante fallo o timeout | Espera maxima de 15 s por carrera y no por confianza en el proveedor; **siete** motivos distintos, entre ellos `sin_datos` —el modelo leyo el texto y dijo que no hay un gasto—, que es distinto de "contesto algo roto" y se arreglo el 3-dic despues de verlo en vivo; **siempre 200**. `extraerBorrador` no lanza, y hay un test dedicado a esa afirmacion porque el controlador la da por cierta |
@@ -1490,7 +1494,7 @@ disponible" —que es el comportamiento correcto, y no una demo—.
 | **FE-2** ✅ | Lista de grupos y alta de grupo | Estados de vacio, carga y error cubiertos |
 | **FE-3** ✅ | Vista de grupo con saldos | Signo legible sin depender solo del color |
 | **FE-4** ✅ | Formulario de gasto con los tres modos | El error de suma se muestra en el campo que corresponde |
-| **FE-5** 🟡 | Flujo de borrador desde texto o imagen | **Desde texto, hecho** (`src/paginas/BorradorDesdeTexto.tsx`): el boton de seguir no se puede apretar hasta confirmar **cada** campo que vino en confianza baja —editarlo tambien cuenta—, y **cuando no hay ninguno no se pide nada**, para que la confirmacion no se vuelva un tramite que se tilda sin leer. Cada motivo de ING-6 dice algo distinto y todos dejan el camino manual a la vista. 14 tests y 11 mutantes. **Desde imagen no**: depende de ING-3 |
+| **FE-5** 🟡 | Flujo de borrador desde texto o imagen | **Desde texto, hecho** (`src/paginas/BorradorDesdeTexto.tsx`): el boton de seguir no se puede apretar hasta confirmar **cada** campo que vino en confianza baja —editarlo tambien cuenta—, y **cuando no hay ninguno no se pide nada**, para que la confirmacion no se vuelva un tramite que se tilda sin leer. Cada motivo de ING-6 dice algo distinto y todos dejan el camino manual a la vista. 14 tests y 11 mutantes. **Desde imagen, el backend ya esta** (ING-3) y la pantalla todavia no: el endpoint se puede usar con curl, pero no hay un selector de archivo en la UI |
 | **FE-6** ✅ | Pantalla de cierre | Cada transferencia con alias copiable y accion de marcar como hecha |
 | **FE-7** ✅ | Responsive de 320 a 1920 px | Medido, no revisado a ojo: `e2e/tests/responsive.spec.ts` compara `scrollWidth` con `clientWidth` en las 7 pantallas a 7 anchos (320, 360, 390, 768, 1024, 1440, 1920) |
 | **FE-9** ✅ | Sumar un integrante desde la pantalla del grupo | Solo para administradores; los cuatro errores del endpoint tratados como cuatro cosas distintas, y el `404` de "ese mail no tiene cuenta" sin confundirlo con el de "este grupo no esta disponible" |
