@@ -95,16 +95,24 @@ function Vista({ detalle, balances }: { detalle: DetalleDeGrupo; balances: Balan
       {group.status === 'closed' && <p>Este grupo está cerrado.</p>}
       {/* Un grupo cerrado no acepta gastos: el backend responde 409, y ofrecer
           el formulario seria ofrecer un error. */}
-      {group.status !== 'closed' && <Link to={`/grupos/${group.id}/gastos/nuevo`}>Cargar un gasto</Link>}
-      {/* La lectura de un mensaje se ofrece al lado de la carga manual y no en
-          su lugar: si el modelo no esta disponible —o no entiende el mensaje—,
-          el camino de siempre tiene que estar a la vista igual. */}
-      {group.status !== 'closed' && (
-        <Link to={`/grupos/${group.id}/gastos/desde-texto`}>Pegar un mensaje</Link>
-      )}
-      {/* El cierre se ofrece tambien en un grupo cerrado: ahi el plan es el
-          historial de como quedo. */}
-      <Link to={`/grupos/${group.id}/cierre`}>Ver cómo cierra</Link>
+      {/* Las acciones de la pantalla, juntas y en una fila. El `nav` no es
+          decoracion: agrupa, les da un nombre accesible y es lo que permite
+          que los estilos las traten como acciones y no como tres enlaces
+          sueltos en medio del texto. */}
+      <nav aria-label="Acciones del grupo">
+        {group.status !== 'closed' && (
+          <Link to={`/grupos/${group.id}/gastos/nuevo`}>Cargar un gasto</Link>
+        )}
+        {/* La lectura de un mensaje se ofrece al lado de la carga manual y no en
+            su lugar: si el modelo no esta disponible —o no entiende el mensaje—,
+            el camino de siempre tiene que estar a la vista igual. */}
+        {group.status !== 'closed' && (
+          <Link to={`/grupos/${group.id}/gastos/desde-texto`}>Pegar un mensaje</Link>
+        )}
+        {/* El cierre se ofrece tambien en un grupo cerrado: ahi el plan es el
+            historial de como quedo. */}
+        <Link to={`/grupos/${group.id}/cierre`}>Ver cómo cierra</Link>
+      </nav>
 
       <section role="group" aria-label="Totales del grupo">
         <p>{totals.expense_count} gastos</p>

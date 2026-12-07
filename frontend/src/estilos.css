@@ -1,0 +1,706 @@
+/**
+ * Los estilos de Vaquita. Un solo archivo, sin framework.
+ *
+ * ## La metafora: una libreta compartida
+ *
+ * Papel claro, tinta oscura, y el dinero en dos tonos sobrios —verde a favor,
+ * ladrillo en contra—. De ahi se deducen las decisiones chicas sin inventar
+ * cada una: nada brilla, nada se mueve solo, y lo unico que tiene color fuerte
+ * es lo que decide algo (un saldo, una accion, un error).
+ *
+ * ## Por que CSS plano y no Tailwind
+ *
+ * Decidido el 7 de diciembre de 2026, a dos dias de la entrega. El marcado ya
+ * es semantico —`main`, `header`, `label`+`input`, `ul`>`li`, `role="alert"`—,
+ * asi que casi todo se alcanza con selectores de elemento **sin tocar el JSX**.
+ * Eso importa mas que la comodidad: hay 146 tests de frontend y 23 de navegador
+ * que buscan por etiqueta y por rol, y una migracion a clases dos dias antes de
+ * entregar es la forma mas facil de romper lo unico que esta verde.
+ *
+ * Si manana se quiere Tailwind, esto no estorba: los tokens de abajo son los
+ * que irian a su config.
+ *
+ * ## Lo que estos estilos NO pueden romper
+ *
+ * El contraste AA y la ausencia de scroll horizontal estan medidos por
+ * `e2e/tests/accesibilidad.spec.ts` y `responsive.spec.ts`. Los colores de aca
+ * se eligieron contra esa vara y no a ojo; cambiarlos sin volver a correr esos
+ * dos archivos es desactivar el chequeo.
+ */
+
+:root {
+  /* --- Color. Cada par de abajo esta sobre el fondo que le toca y pasa 4.5:1 --- */
+  --papel: #fbfaf7;
+  --papel-hoja: #ffffff;
+  --tinta: #1c1b19; /* sobre papel: ~15:1 */
+  --tinta-suave: #5c5954; /* sobre papel: ~6.6:1, para texto secundario */
+  --linea: #e2ded5;
+  --linea-fuerte: #c9c3b6;
+
+  --acento: #1f6f4a; /* blanco encima: ~5.6:1 */
+  --acento-oscuro: #175438;
+  --acento-tenue: #eaf3ee;
+
+  /* El signo del saldo tambien va en palabras (FE-3): el color acompaña, no informa. */
+  --favor: #15603f;
+  --contra: #9a2a1f;
+
+  --alerta-tinta: #8c2317;
+  --alerta-fondo: #fdf1ef;
+  --aviso-tinta: #6b4a05;
+  --aviso-fondo: #fdf6e3;
+
+  /* --- Escala de espacio. Multiplos de 4, con nombre, para no tener magia suelta --- */
+  --e1: 0.25rem;
+  --e2: 0.5rem;
+  --e3: 0.75rem;
+  --e4: 1rem;
+  --e5: 1.5rem;
+  --e6: 2rem;
+  --e7: 3rem;
+
+  --radio: 10px;
+  --radio-chico: 6px;
+
+  /**
+   * 44 px: el minimo de area tactil que recomienda WCAG 2.2 (2.5.8) para que un
+   * control se pueda apretar con el pulgar. Es un recaudo medido, no un gusto.
+   */
+  --tactil: 44px;
+
+  /** ~68 caracteres. Mas largo que esto y el ojo pierde el renglon al volver. */
+  --ancho-lectura: 34rem;
+  --ancho-pagina: 60rem;
+
+  --sombra: 0 1px 2px rgb(28 27 25 / 6%), 0 4px 12px rgb(28 27 25 / 4%);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  /* El tamaño base no se fija en px: respeta lo que la persona configuro en su
+     navegador, que para mucha gente es la unica forma de leer comodo. */
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  background: var(--papel);
+  color: var(--tinta);
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, sans-serif;
+  line-height: 1.55;
+  /* Sin esto, un nombre de grupo largo sin espacios empuja el layout y aparece
+     el scroll horizontal que FE-7 mide. */
+  overflow-wrap: break-word;
+}
+
+/* ------------------------------------------------------------------ */
+/* Estructura                                                          */
+/* ------------------------------------------------------------------ */
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e3);
+  padding: var(--e4) var(--e4);
+  background: var(--papel-hoja);
+  border-bottom: 1px solid var(--linea);
+}
+
+header h1 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+main {
+  max-width: var(--ancho-pagina);
+  margin: 0 auto;
+  padding: var(--e5) var(--e4) var(--e7);
+  display: flex;
+  flex-direction: column;
+  gap: var(--e4);
+  align-items: stretch;
+}
+
+main > h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+}
+
+h3 {
+  margin: 0 0 var(--e2);
+  font-size: 1.05rem;
+  letter-spacing: -0.01em;
+}
+
+p {
+  margin: 0;
+  max-width: var(--ancho-lectura);
+}
+
+/* ------------------------------------------------------------------ */
+/* Enlaces                                                             */
+/* ------------------------------------------------------------------ */
+
+a {
+  color: var(--acento-oscuro);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  /* El area tactil del enlace suelto ("Volver al grupo") llega al minimo sin
+     volverse un bloque: padding vertical y alineacion de bloque en linea. */
+  display: inline-block;
+  padding: var(--e2) 0;
+  min-height: var(--tactil);
+}
+
+a:hover {
+  color: var(--acento);
+}
+
+/* El subrayado no se saca: es lo que distingue un enlace de un texto cualquiera
+   para quien no percibe la diferencia de color. */
+
+/* ------------------------------------------------------------------ */
+/* Formularios                                                         */
+/* ------------------------------------------------------------------ */
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e2);
+  background: var(--papel-hoja);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+  padding: var(--e5);
+  box-shadow: var(--sombra);
+}
+
+label {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--tinta);
+}
+
+/**
+ * El ritmo del formulario: aire **antes** de cada etiqueta y nada entre la
+ * etiqueta y su campo.
+ *
+ * Con un espacio parejo entre todo, la etiqueta queda flotando a la misma
+ * distancia de su campo que del campo de arriba, y hay que leer dos veces para
+ * saber cual nombra. El agrupamiento se hace con el espacio, que es gratis, y
+ * no con mas cajas.
+ */
+form > label {
+  margin-top: var(--e3);
+}
+
+form > label:first-of-type {
+  margin-top: 0;
+}
+
+input,
+select,
+textarea {
+  font: inherit;
+  color: var(--tinta);
+  background: var(--papel-hoja);
+  border: 1px solid var(--linea-fuerte);
+  border-radius: var(--radio-chico);
+  padding: var(--e2) var(--e3);
+  min-height: var(--tactil);
+  /* `width: 100%` con `max-width` y no un ancho fijo: a 320 px un input de
+     ancho fijo es exactamente lo que genera el scroll horizontal. */
+  width: 100%;
+  max-width: var(--ancho-lectura);
+}
+
+textarea {
+  resize: vertical;
+  min-height: 7rem;
+  line-height: 1.5;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0;
+  accent-color: var(--acento);
+  margin: 0 var(--e2) 0 0;
+  vertical-align: middle;
+}
+
+/* Un campo marcado como dudoso o invalido se ve distinto **y** lo dice el
+   `aria-invalid`: el borde solo no alcanza para quien no ve la pantalla. */
+input[aria-invalid='true'],
+select[aria-invalid='true'],
+textarea[aria-invalid='true'] {
+  border-color: var(--alerta-tinta);
+  border-width: 2px;
+  background: var(--alerta-fondo);
+}
+
+fieldset {
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+  padding: var(--e4);
+  margin: var(--e2) 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--e2);
+  min-width: 0; /* sin esto un fieldset no se encoge y rompe los 320 px */
+}
+
+legend {
+  font-weight: 600;
+  font-size: 0.9rem;
+  padding: 0 var(--e2);
+}
+
+/* Los radios y checkboxes con su etiqueta al lado, en una linea que se parte. */
+fieldset span {
+  display: flex;
+  align-items: center;
+  gap: var(--e1);
+  min-height: var(--tactil);
+}
+
+fieldset span label {
+  font-weight: 400;
+}
+
+/* ------------------------------------------------------------------ */
+/* Botones                                                             */
+/* ------------------------------------------------------------------ */
+
+button {
+  font: inherit;
+  font-weight: 600;
+  color: var(--papel-hoja);
+  background: var(--acento);
+  border: 1px solid transparent;
+  border-radius: var(--radio-chico);
+  padding: var(--e2) var(--e5);
+  min-height: var(--tactil);
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+button:hover:not(:disabled) {
+  background: var(--acento-oscuro);
+}
+
+button:disabled {
+  background: var(--linea);
+  color: var(--tinta-suave);
+  border-color: var(--linea-fuerte);
+  cursor: not-allowed;
+}
+
+/* El boton de la cascara y los de reintento son secundarios: la misma forma,
+   menos peso, para que no compitan con la accion principal de la pantalla. */
+header button,
+[role='alert'] button {
+  background: var(--papel-hoja);
+  color: var(--acento-oscuro);
+  border-color: var(--linea-fuerte);
+}
+
+header button:hover:not(:disabled),
+[role='alert'] button:hover:not(:disabled) {
+  background: var(--acento-tenue);
+  color: var(--acento-oscuro);
+}
+
+/**
+ * Un boton que vive **adentro de un parrafo** es secundario, siempre: el de
+ * copiar el alias al lado del alias, por ejemplo. La accion principal de una
+ * tarjeta es la que esta suelta, y dos botones del mismo peso en la misma
+ * tarjeta hacen dudar de cual es cual —que en la pantalla de cierre es dudar
+ * entre copiar un alias y declarar que ya transferiste la plata—.
+ */
+p > button {
+  background: var(--papel-hoja);
+  color: var(--acento-oscuro);
+  border-color: var(--linea-fuerte);
+  font-size: 0.9rem;
+  padding: var(--e1) var(--e3);
+  /**
+   * 36 px y no los 44 del resto. Es la **unica** excepcion al minimo tactil de
+   * este archivo y esta aca escrita en vez de quedar como un descuido: WCAG 2.2
+   * 2.5.8 exime explicitamente a los controles que estan dentro de una oracion
+   * ("inline exception"), y pide 24 px. Este boton vive al lado del alias,
+   * adentro del parrafo que lo nombra; estirarlo a 44 px parte el renglon y
+   * empuja el alias, que es el dato que se vino a leer.
+   */
+  min-height: 2.25rem;
+}
+
+p > button:hover:not(:disabled) {
+  background: var(--acento-tenue);
+}
+
+/* ------------------------------------------------------------------ */
+/* Foco                                                                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Nunca `outline: none`. El recorrido por teclado esta testeado en FE-8, y un
+ * foco invisible lo deja pasando el test y roto en la practica: el test mide
+ * donde **esta** el foco, no si se ve.
+ */
+:focus-visible {
+  outline: 3px solid var(--acento);
+  outline-offset: 2px;
+  border-radius: var(--radio-chico);
+}
+
+/* ------------------------------------------------------------------ */
+/* Listas: grupos, integrantes, saldos, transferencias                 */
+/* ------------------------------------------------------------------ */
+
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--e2);
+}
+
+li {
+  background: var(--papel-hoja);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+  padding: var(--e4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--e1);
+  box-shadow: var(--sombra);
+}
+
+li a {
+  font-weight: 600;
+  font-size: 1.05rem;
+  padding-top: 0;
+  min-height: 0;
+}
+
+li p {
+  margin: 0;
+  color: var(--tinta-suave);
+  font-size: 0.925rem;
+}
+
+/**
+ * El tono del saldo. El color **acompaña** a la palabra ("te deben" / "debes"),
+ * nunca la reemplaza: es el criterio de FE-3 y por eso el borde de la izquierda
+ * tambien cambia, para que la diferencia sobreviva a una captura en escala de
+ * grises.
+ */
+li[data-tono='acreedor'] {
+  border-left: 4px solid var(--favor);
+}
+
+li[data-tono='deudor'] {
+  border-left: 4px solid var(--contra);
+}
+
+li[data-tono='saldado'] {
+  border-left: 4px solid var(--linea-fuerte);
+}
+
+li[data-tono='acreedor'] > p:last-of-type {
+  color: var(--favor);
+  font-weight: 600;
+}
+
+li[data-tono='deudor'] > p:last-of-type {
+  color: var(--contra);
+  font-weight: 600;
+}
+
+/**
+ * La fila de un saldo: nombre a la izquierda, flecha y monto a la derecha.
+ *
+ * En una columna de seis personas lo que se compara es el monto, y los montos
+ * se comparan cuando estan alineados entre si. A 320 px se parte en dos
+ * renglones en vez de encogerse, porque un monto cortado a la mitad es peor que
+ * uno en la linea de abajo.
+ */
+li[data-tono] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--e2);
+}
+
+li[data-tono] > span:first-child {
+  font-weight: 600;
+  flex: 1 1 8rem;
+}
+
+li[data-tono] > span:last-child {
+  margin-left: auto;
+  font-weight: 600;
+}
+
+li[data-tono='acreedor'] > span:last-child {
+  color: var(--favor);
+}
+
+li[data-tono='deudor'] > span:last-child {
+  color: var(--contra);
+}
+
+[data-flecha] {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Secciones con rol de grupo (totales, integrantes, el borrador)      */
+/* ------------------------------------------------------------------ */
+
+section {
+  background: var(--papel-hoja);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+  padding: var(--e5);
+  box-shadow: var(--sombra);
+  display: flex;
+  flex-direction: column;
+  gap: var(--e3);
+}
+
+section ul,
+section li {
+  background: transparent;
+  box-shadow: none;
+}
+
+section li {
+  border: 0;
+  border-bottom: 1px solid var(--linea);
+  border-radius: 0;
+  padding: var(--e3) 0;
+}
+
+section li:last-child {
+  border-bottom: 0;
+}
+
+/**
+ * Los totales del grupo, en fila cuando hay lugar: son tres numeros cortos y
+ * leerlos uno debajo del otro desperdicia la pantalla sin agregar claridad.
+ *
+ * Van sobre `p` y no sobre `li` porque esa seccion son tres parrafos: el primer
+ * intento de esta regla apuntaba a una lista que no existe, y se vio midiendo
+ * el DOM, no mirando la captura.
+ */
+[aria-label='Totales del grupo'] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--e5);
+}
+
+[aria-label='Totales del grupo'] p {
+  flex: 1 1 8rem;
+  margin: 0;
+  color: var(--tinta-suave);
+}
+
+/* ------------------------------------------------------------------ */
+/* Las acciones de una pantalla                                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Los enlaces que son **acciones** se ven como acciones. Sin esto se leen como
+ * tres enlaces sueltos apilados en medio del texto, que es como se veia la
+ * pantalla de grupo antes de tener estilos.
+ *
+ * Siguen siendo `<a>` y no botones: llevan a otra pantalla, y convertirlos en
+ * botones les sacaria el menu contextual, el "abrir en pestaña nueva" y el
+ * arrastrar a favoritos. La forma de boton es estetica; la semantica es enlace.
+ */
+nav[aria-label] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e2);
+}
+
+nav[aria-label] a {
+  background: var(--acento-tenue);
+  color: var(--acento-oscuro);
+  border: 1px solid var(--acento);
+  border-radius: var(--radio-chico);
+  padding: var(--e2) var(--e4);
+  min-height: var(--tactil);
+  display: inline-flex;
+  align-items: center;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+nav[aria-label] a:hover {
+  background: var(--acento);
+  color: var(--papel-hoja);
+}
+
+/* La primera es la accion principal de la pantalla y se ve como tal. */
+nav[aria-label] a:first-child {
+  background: var(--acento);
+  color: var(--papel-hoja);
+}
+
+nav[aria-label] a:first-child:hover {
+  background: var(--acento-oscuro);
+}
+
+/* ------------------------------------------------------------------ */
+/* El borrador leido de un mensaje (FE-5)                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Cada campo leido es una fila que se parte: etiqueta, campo y nota ocupan el
+ * ancho entero, y la casilla de "lo revise" queda pegada a su etiqueta en el
+ * ultimo renglon.
+ *
+ * Se arma con `flex-wrap` sobre los hermanos en vez de agregar cajas al JSX:
+ * las casillas y sus etiquetas son hermanas en el marcado, y envolverlas
+ * significaria tocar un componente que tiene 14 tests buscandolo por rol.
+ */
+section > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e1) var(--e2);
+  padding: var(--e3) 0;
+  border-bottom: 1px solid var(--linea);
+}
+
+section > div:last-of-type {
+  border-bottom: 0;
+}
+
+section > div > label[for^='campo-'],
+section > div > input[id^='campo-'] {
+  flex: 1 0 100%;
+}
+
+/* La nota de por que el campo esta marcado va completa y en su propio renglon:
+   es la que explica la casilla que viene abajo, y cortarla la vuelve ruido. */
+section > div > span[id^='nota-'] {
+  flex: 1 0 100%;
+  font-size: 0.875rem;
+  color: var(--alerta-tinta);
+  font-weight: 500;
+}
+
+/**
+ * La casilla dibujada mide 18 px —es el tamaño de siempre y agrandarla la hace
+ * parecer otra cosa—, asi que **el area para apretarla es su etiqueta**, que
+ * llega a los 44 px. Es el mismo control: un `label[for]` activa la casilla, y
+ * el minimo tactil se cumple sobre el objetivo entero y no sobre el dibujito.
+ * Medido: 18 px la casilla, 44 la etiqueta.
+ */
+section > div > label[for^='revisado-'] {
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tactil);
+  padding-right: var(--e2);
+}
+
+/* ------------------------------------------------------------------ */
+/* Avisos                                                              */
+/* ------------------------------------------------------------------ */
+
+[role='alert'] {
+  background: var(--alerta-fondo);
+  border: 1px solid var(--alerta-tinta);
+  border-radius: var(--radio);
+  padding: var(--e3) var(--e4);
+  color: var(--alerta-tinta);
+  font-weight: 500;
+  display: flex;
+  flex-direction: column;
+  gap: var(--e2);
+  align-items: flex-start;
+  max-width: var(--ancho-lectura);
+}
+
+[role='status'] {
+  color: var(--tinta-suave);
+}
+
+/* La cuenta en vivo del reparto (FE-4) y el "confirma los dudosos" (FE-5): son
+   avisos que **no** son errores, y por eso no toman el rojo. */
+[aria-live='polite']:not([role='status']) {
+  background: var(--aviso-fondo);
+  border: 1px solid #e3cf9a;
+  border-radius: var(--radio-chico);
+  padding: var(--e2) var(--e3);
+  color: var(--aviso-tinta);
+  font-size: 0.925rem;
+  max-width: var(--ancho-lectura);
+}
+
+/* ------------------------------------------------------------------ */
+/* Pantallas de afuera de la sesion                                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Entrar y registro no tienen `header`, asi que su `main` queda solo en la
+ * pagina. Angosto y centrado: no hay nada mas que mirar.
+ */
+body:not(:has(header)) main {
+  max-width: 24rem;
+  margin-top: var(--e7);
+}
+
+body:not(:has(header)) main > h2 {
+  text-align: center;
+}
+
+/* ------------------------------------------------------------------ */
+/* Pantallas anchas                                                    */
+/* ------------------------------------------------------------------ */
+
+@media (min-width: 48rem) {
+  main {
+    padding-left: var(--e5);
+    padding-right: var(--e5);
+    gap: var(--e5);
+  }
+
+  header {
+    padding: var(--e4) var(--e5);
+  }
+}
+
+/**
+ * Quien pidio menos movimiento no recibe ninguno. Hoy casi no hay animaciones,
+ * pero la regla va escrita ahora para que la primera que se agregue ya nazca
+ * respetandola.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

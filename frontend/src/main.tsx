@@ -3,6 +3,10 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App } from './App'
+/* Los estilos se importan solo aca, en el arranque del navegador, y no en
+   `App`: los tests montan `App` en jsdom, donde el CSS no se aplica igual y
+   solo agregaria tiempo de transformacion a cada archivo de test. */
+import './estilos.css'
 
 const clienteDeQuery = new QueryClient({
   defaultOptions: {
