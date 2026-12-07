@@ -174,10 +174,12 @@ los valores por defecto donde cae el caso comun —quien carga es quien pago, la
 fecha es hoy, el reparto arranca en partes iguales— y que la cuenta del reparto
 se vea mientras se escribe en vez de aparecer recien al enviar.
 
-**Lo que no esta, y se nota:** las pantallas son HTML sin estilar. Tailwind y
-shadcn/ui estan en el stack y sin aplicar; es deuda declarada, con el motivo en
-la seccion 9. Tampoco hay pantalla para editar o anular un gasto, ni para ver el
-listado de gastos: las dos cosas existen en la API.
+**Las pantallas ya estan estiladas**, con una hoja propia de CSS plano
+(`frontend/src/estilos.css`) y no con Tailwind, que el stack habia elegido: el
+motivo esta en la seccion 9 y escrito tambien en la cabecera de ese archivo.
+
+**Lo que no esta, y se nota:** no hay pantalla para editar o anular un gasto, ni
+para ver el listado de gastos: las dos cosas existen en la API.
 
 ## 3. El desafio tecnico interesante
 
@@ -1198,7 +1200,7 @@ contable, grupos de mas de 15 personas, app movil nativa, e integracion bancaria
 | Validacion de entrada | VineJS (el validador de Adonis) | Define la forma de los datos de entrada en la frontera HTTP, donde corresponde |
 | Base de datos | PostgreSQL | Restricciones y triggers de verdad; es donde viven las invariantes de dinero |
 | Frontend | React 19 + TypeScript + Vite | Arranque instantaneo en desarrollo; el estandar de facto desde que Create React App quedo descontinuado |
-| Estilos | Tailwind CSS + shadcn/ui — **sin aplicar** | Elegido y no usado: las pantallas son HTML sin estilar. Deuda declarada, con el motivo mas abajo |
+| Estilos | CSS plano, un solo archivo (`frontend/src/estilos.css`) | Tailwind y shadcn/ui estaban elegidos y **no se usaron**: el marcado ya es semantico, asi que los selectores de elemento alcanzan sin tocar el JSX ni los tests que buscan por rol. El motivo completo, fechado, mas abajo y en la cabecera del archivo |
 | Validacion de la salida del LLM | Zod — **en uso** (`app/ingesta/esquema_borrador.ts`) | VineJS valida la frontera HTTP y lanza, que es lo correcto ahi; esto parsea JSON que escribio un modelo y necesita un `safeParse` inspeccionable para poder degradar en vez de tirar un 500 |
 | Tests | Japa (el runner de Adonis) | Integracion y E2E sobre la app. El dominio es codigo puro: no depende del runner |
 | LLM | Anthropic `claude-sonnet-5-5` (`app/ingesta/proveedor_anthropic.ts`), **con clave en local, sin clave en el deploy** | Proveedor inyectado. La extraccion contra el modelo de verdad **esta verificada**: los diez mensajes de ING-2 y el test de contrato corrieron contra la API el 3-dic-2026, y las fixtures son grabadas. Sin `ANTHROPIC_API_KEY` —el caso del deploy— el endpoint degrada con `motivo: "sin_proveedor"` y la carga manual sigue andando: ver 10.1 |
@@ -1337,11 +1339,16 @@ resultados del proyecto —pasa, falla y **no pude mirar**—, porque un `vitest
 run` que no encuentra archivos que correr tambien puede terminar en 0 y un paso
 de CI que no corre nada se informaria verde.
 
-**Lo que todavia no esta:** Tailwind y shadcn/ui, que esta tabla promete para los
-estilos. Todas las pantallas son **HTML sin estilar**, a proposito: la
-estructura y los estados estan resueltos y verificados por tests, y el estilo se
-aplica encima cuando haya mas pantallas sobre las que valga la pena definir un
-sistema. Es deuda declarada, no una pieza a medias escondida.
+**Los estilos no salieron de donde esta tabla decia.** Hasta el 7 de diciembre
+de 2026 las pantallas eran HTML sin estilar, a proposito: primero la estructura y
+los estados, verificados por tests, y el estilo encima. Cuando llego el momento
+de aplicarlo, Tailwind y shadcn/ui **quedaron afuera** y entro una sola hoja de
+CSS plano. El motivo es medible: el marcado ya es semantico —`main`, `header`,
+`label`+`input`, `role="alert"`—, asi que casi todo se alcanza con selectores de
+elemento **sin tocar el JSX**, y hay 146 tests de frontend y 24 de navegador que
+buscan por etiqueta y por rol. Migrar a clases de utilidad dos dias antes de
+entregar era la forma mas facil de romper lo unico que estaba verde. Los tokens
+de la hoja son los que irian a la config de Tailwind el dia que se quiera.
 
 **Lo que no depende de esta eleccion.** El dominio — reparto en centavos y
 minimizacion de transferencias — es codigo puro sin dependencias de framework. Si
@@ -1490,14 +1497,16 @@ disponible" —que es el comportamiento correcto, y no una demo—.
 | **FE-8** ✅ | Accesibilidad | Las tres cosas con tres instrumentos distintos en `e2e/tests/accesibilidad.spec.ts`: axe-core con el perfil AA sobre las 7 pantallas a 1280 y a 320 px, el recorrido de Tab tabulando de verdad, y el error de login llegando en un `role="alert"` |
 
 **Lo que FE-7 y FE-8 significan hoy, y lo que no.** Las dos pasaron en la primera
-corrida, y conviene decir por que antes de que se lea como merito: las pantallas
-son **HTML semantico sin una sola linea de CSS** (la deuda de Tailwind que la
-seccion 2 declara). Sin anchos fijos nada puede desbordar, y con los colores por
-omision del navegador el contraste es negro sobre blanco. El valor de estos dos
-specs no esta en el verde de hoy: esta en que son la red para cuando el estilo
-entre. Que la red funciona esta medido con seis mutantes —un `width: 2000px`, una
-etiqueta desapareada, el `role="alert"` sacado, un `tabIndex={-1}`, un gris
-`#bdbdbd` sobre blanco y una pantalla que no se dibuja— y los seis se acusan.
+corrida, cuando las pantallas eran HTML semantico sin una sola linea de CSS: sin
+anchos fijos nada podia desbordar, y con los colores por omision del navegador el
+contraste era negro sobre blanco. Ese verde no era un merito. **El valor de estos
+dos specs era ser la red para cuando el estilo entrara, y el estilo entro**: los
+colores de `estilos.css` se eligieron contra esta vara y no a ojo, y los dos
+archivos siguen en verde con la hoja aplicada —cero violaciones AA en las 7
+pantallas a 1280 y a 320 px, y nada de scroll horizontal a 320—. Que la red
+funciona esta medido con seis mutantes —un `width: 2000px`, una etiqueta
+desapareada, el `role="alert"` sacado, un `tabIndex={-1}`, un gris `#bdbdbd`
+sobre blanco y una pantalla que no se dibuja— y los seis se acusan.
 
 Y el limite, que tambien hay que escribirlo: **axe-core encuentra del orden de un
 tercio de los problemas reales de accesibilidad**. Un verde en FE-8 dice "ninguna
