@@ -1,7 +1,13 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
-import { leerBorrador } from '../api/borradores'
+import {
+  TOPE_DE_BYTES_DE_FOTO,
+  base64De,
+  leerBorrador,
+  leerBorradorDeImagen,
+} from '../api/borradores'
+import { ErrorApi } from '../api/cliente'
 import type { Borrador, MotivoDeDegradacion, RespuestaDeBorrador } from '../api/borradores'
 import { centavosATextoDeCampo } from '../dinero'
 
@@ -78,20 +84,58 @@ export function BorradorDesdeTexto() {
 
   const lectura = useMutation({
     mutationFn: (entrada: string) => leerBorrador(entrada),
-    onSuccess: (respuesta) => {
-      setLeido(respuesta)
-      setRevisados(new Set())
-      if (respuesta.borrador === null) {
-        setAviso(respuesta.motivo === null ? MENSAJE_GENERICO : QUE_PASO[respuesta.motivo])
-        return
-      }
-      setAviso(null)
-      cargarEnLosCampos(respuesta.borrador)
-    },
+    onSuccess: (respuesta) => recibir(respuesta),
     // El error de red es la unica forma en que este endpoint falla de verdad:
     // todo lo que es "el modelo no pudo" llega como 200 degradado.
     onError: () => setAviso(MENSAJE_GENERICO),
   })
+
+  const [archivo, setArchivo] = useState<File | null>(null)
+
+  /**
+   * La lectura de una foto, como mutacion aparte y no como un parametro de la
+   * de texto: fallan distinto. La de texto solo puede fallar por red —todo lo
+   * demas llega como 200 degradado—, y esta tiene ademas el 422 de ING-3, que
+   * es el unico error de este flujo que dice algo accionable.
+   */
+  const lecturaDeFoto = useMutation({
+    mutationFn: async (elegida: File) => leerBorradorDeImagen(await base64De(elegida)),
+    onSuccess: (respuesta) => recibir(respuesta),
+    onError: (error) => {
+      // El 422 nombra cual de los cuatro problemas tiene el archivo, y cada uno
+      // se arregla distinto. Aplanarlo al generico tiraria justo lo util: la
+      // persona volveria a mandar el mismo pdf.
+      const suyo = error instanceof ErrorApi ? error.mensajeDe('imagen_base64') : undefined
+      setAviso(suyo ?? MENSAJE_DE_FOTO)
+    },
+  })
+
+  /** Lo que las dos lecturas hacen igual con una respuesta que llego bien. */
+  function recibir(respuesta: RespuestaDeBorrador) {
+    setLeido(respuesta)
+    setRevisados(new Set())
+    if (respuesta.borrador === null) {
+      setAviso(respuesta.motivo === null ? MENSAJE_GENERICO : QUE_PASO[respuesta.motivo])
+      return
+    }
+    setAviso(null)
+    cargarEnLosCampos(respuesta.borrador)
+  }
+
+  function leerLaFoto(evento: React.FormEvent) {
+    evento.preventDefault()
+    if (archivo === null) return
+    if (archivo.size > TOPE_DE_BYTES_DE_FOTO) {
+      // Medido aca para no subir megabytes que el backend va a rechazar igual.
+      // El texto es el mismo que el suyo: dos redacciones del mismo limite se
+      // contradicen el dia que una cambie.
+      setAviso('La foto pesa demasiado. Sacá una mas chica o bajale la calidad.')
+      setLeido(null)
+      return
+    }
+    setAviso(null)
+    lecturaDeFoto.mutate(archivo)
+  }
 
   function cargarEnLosCampos(borrador: Borrador) {
     setDescripcion(borrador.descripcion.valor)
@@ -143,7 +187,7 @@ export function BorradorDesdeTexto() {
   return (
     <main>
       <Link to={`/grupos/${id}`}>Volver al grupo</Link>
-      <h2>Pegar un mensaje</h2>
+      <h2>Pegar un mensaje o una foto</h2>
 
       <form onSubmit={leer} noValidate>
         <label htmlFor="mensaje">Pegá el mensaje del banco o la billetera</label>
@@ -156,6 +200,34 @@ export function BorradorDesdeTexto() {
         />
         <button type="submit" disabled={lectura.isPending}>
           {lectura.isPending ? 'Leyendo…' : 'Leer el mensaje'}
+        </button>
+      </form>
+
+      <form onSubmit={leerLaFoto} noValidate>
+        <h3>O una foto del ticket</h3>
+        {/* El aviso va **antes** del selector y no plegado: despues de mandar la
+            foto ya no hay decision que tomar, y lo que se decide es si mandar
+            el comprobante con el CBU a la vista. */}
+        <p>
+          La foto se manda tal como está: no podemos tapar datos sensibles antes, como sí hacemos
+          con el texto que pegás.
+        </p>
+        <label htmlFor="foto">Foto del ticket</label>
+        <input
+          id="foto"
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          onChange={(e) => setArchivo(e.target.files?.[0] ?? null)}
+        />
+        {/* Un boton deshabilitado y mudo deja a la persona apretandolo: el
+            motivo esta escrito y asociado, no solo en el gris del boton. */}
+        {archivo === null && <p id="falta-foto">Elegí una foto para poder leerla.</p>}
+        <button
+          type="submit"
+          disabled={archivo === null || lecturaDeFoto.isPending}
+          aria-describedby={archivo === null ? 'falta-foto' : undefined}
+        >
+          {lecturaDeFoto.isPending ? 'Leyendo la foto…' : 'Leer la foto'}
         </button>
       </form>
 
@@ -179,6 +251,13 @@ export function BorradorDesdeTexto() {
       {borrador !== null && (
         <section>
           <h3>Lo que leímos</h3>
+
+          {/* `entrada_filtrada` del backend, no "me acuerdo de que use la foto":
+              quien sabe si el filtro corrio es el backend, y una pantalla que lo
+              infiera del formulario miente el dia que haya un tercer camino. */}
+          {leido !== null && !leido.entrada_filtrada && (
+            <p>La foto se envió sin filtrar. Revisá que no hayas mandado datos de más.</p>
+          )}
 
           <Campo
             id="descripcion"
@@ -238,6 +317,8 @@ export function BorradorDesdeTexto() {
     </main>
   )
 }
+
+const MENSAJE_DE_FOTO = 'No pudimos leer la foto. Probá de nuevo o cargalo a mano.'
 
 const MENSAJE_GENERICO = 'No pudimos leer el mensaje. Probá de nuevo o cargalo a mano.'
 

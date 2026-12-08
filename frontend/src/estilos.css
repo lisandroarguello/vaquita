@@ -230,6 +230,21 @@ textarea {
   line-height: 1.5;
 }
 
+/* El selector de foto (FE-5): el mismo marco que el resto de los campos, con el
+   aire adentro porque el navegador pinta su boton pegado al borde, y sin la
+   altura minima de un campo de texto, que ese boton ya trae. */
+input[type='file'] {
+  padding: var(--e2);
+  cursor: pointer;
+}
+
+/* Un formulario que empieza con su propio titulo y una advertencia antes del
+   primer campo: sin este aire la etiqueta queda pegada a la advertencia y se
+   lee como parte de ella. El `:first-of-type` de arriba se lo habia sacado. */
+form > p + label:first-of-type {
+  margin-top: var(--e3);
+}
+
 input[type='checkbox'],
 input[type='radio'] {
   width: 1.15rem;

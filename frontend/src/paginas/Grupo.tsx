@@ -107,7 +107,9 @@ function Vista({ detalle, balances }: { detalle: DetalleDeGrupo; balances: Balan
             su lugar: si el modelo no esta disponible —o no entiende el mensaje—,
             el camino de siempre tiene que estar a la vista igual. */}
         {group.status !== 'closed' && (
-          <Link to={`/grupos/${group.id}/gastos/desde-texto`}>Pegar un mensaje</Link>
+          <Link to={`/grupos/${group.id}/gastos/desde-texto`}>
+            Pegar un mensaje o una foto
+          </Link>
         )}
         {/* El cierre se ofrece tambien en un grupo cerrado: ahi el plan es el
             historial de como quedo. */}

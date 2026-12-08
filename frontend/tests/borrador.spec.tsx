@@ -41,8 +41,20 @@ const DETALLE = {
     my_role: 'admin',
   },
   members: [
-    { id: ANA, display_name: 'Ana', role: 'admin', payout_alias: 'ana.mp', active: true },
-    { id: BRUNO, display_name: 'Bruno', role: 'member', payout_alias: null, active: true },
+    {
+      id: ANA,
+      display_name: 'Ana',
+      role: 'admin',
+      payout_alias: 'ana.mp',
+      active: true,
+    },
+    {
+      id: BRUNO,
+      display_name: 'Bruno',
+      role: 'member',
+      payout_alias: null,
+      active: true,
+    },
   ],
   totals: { expense_count: 0, expense_total_cents: 0, payment_count: 0 },
 }
@@ -60,6 +72,7 @@ const TODO_SEGURO = {
   degradado: false,
   motivo: null,
   enmascarado: [],
+  entrada_filtrada: true,
 }
 
 /** El caso real de ING-4: el modelo dedujo el monto y la regla lo bajo a baja. */
@@ -73,6 +86,7 @@ const MONTO_DUDOSO = {
   degradado: false,
   motivo: null,
   enmascarado: [],
+  entrada_filtrada: true,
 }
 
 const DOS_DUDOSOS = {
@@ -85,6 +99,7 @@ const DOS_DUDOSOS = {
   degradado: false,
   motivo: null,
   enmascarado: ['alias'],
+  entrada_filtrada: true,
 }
 
 function backend(respuestaDelBorrador: unknown, estado = 200) {
@@ -133,7 +148,9 @@ describe('FE-5 | lo que el modelo leyo, antes de que sea un gasto', () => {
 
     await waitFor(() => {
       const pedido = pedidos.find((p) => p.ruta.endsWith('/drafts/text'))
-      expect(pedido?.cuerpo).toEqual({ texto: 'Consumo en COTO por 15.450,00' })
+      expect(pedido?.cuerpo).toEqual({
+        texto: 'Consumo en COTO por 15.450,00',
+      })
       expect(pedido?.autorizacion).toBe('Bearer vaq_token_de_prueba')
     })
   })
@@ -147,7 +164,9 @@ describe('FE-5 | la confirmacion de lo dudoso', () => {
 
     const usuario = await pegarYLeer('puse yo la nafta, 12450 con cincuenta')
 
-    const seguir = await screen.findByRole('button', { name: /seguir con el gasto/i })
+    const seguir = await screen.findByRole('button', {
+      name: /seguir con el gasto/i,
+    })
     expect(seguir).toBeDisabled()
 
     await usuario.click(screen.getByRole('checkbox', { name: /revis.*monto/i }))
@@ -161,7 +180,9 @@ describe('FE-5 | la confirmacion de lo dudoso', () => {
 
     const usuario = await pegarYLeer('Pagaste 8.750,50 a alias nafta.shell.ruta2')
 
-    const seguir = await screen.findByRole('button', { name: /seguir con el gasto/i })
+    const seguir = await screen.findByRole('button', {
+      name: /seguir con el gasto/i,
+    })
     await usuario.click(screen.getByRole('checkbox', { name: /revis.*monto/i }))
     expect(seguir).toBeDisabled()
 
@@ -189,7 +210,9 @@ describe('FE-5 | la confirmacion de lo dudoso', () => {
 
     const usuario = await pegarYLeer('puse yo la nafta, 12450 con cincuenta')
 
-    const seguir = await screen.findByRole('button', { name: /seguir con el gasto/i })
+    const seguir = await screen.findByRole('button', {
+      name: /seguir con el gasto/i,
+    })
     expect(seguir).toBeDisabled()
 
     // Quien corrige el monto lo miro mas que quien tilda una casilla. Pedirle
@@ -203,7 +226,12 @@ describe('FE-5 | la confirmacion de lo dudoso', () => {
 describe('FE-5 | cuando no se pudo leer', () => {
   test('"no hay un gasto aca" se dice distinto de "fallo el formato"', async () => {
     conSesion()
-    backend({ borrador: null, degradado: true, motivo: 'sin_datos', enmascarado: [] })
+    backend({
+      borrador: null,
+      degradado: true,
+      motivo: 'sin_datos',
+      enmascarado: [],
+    })
     montar(<App />, { ruta: RUTA })
 
     await pegarYLeer('manana nos juntamos a las 8')
@@ -222,7 +250,12 @@ describe('FE-5 | cuando no se pudo leer', () => {
 
   test('sin clave configurada se dice que la lectura no esta disponible', async () => {
     conSesion()
-    backend({ borrador: null, degradado: true, motivo: 'sin_proveedor', enmascarado: [] })
+    backend({
+      borrador: null,
+      degradado: true,
+      motivo: 'sin_proveedor',
+      enmascarado: [],
+    })
     montar(<App />, { ruta: RUTA })
 
     await pegarYLeer('Consumo en COTO por 15.450,00')
@@ -232,7 +265,12 @@ describe('FE-5 | cuando no se pudo leer', () => {
 
   test('cualquier degradacion deja a mano el camino manual', async () => {
     conSesion()
-    backend({ borrador: null, degradado: true, motivo: 'timeout', enmascarado: [] })
+    backend({
+      borrador: null,
+      degradado: true,
+      motivo: 'timeout',
+      enmascarado: [],
+    })
     montar(<App />, { ruta: RUTA })
 
     await pegarYLeer('Consumo en COTO por 15.450,00')
@@ -327,5 +365,216 @@ describe('FE-5 | lo que sigue', () => {
     expect(screen.getByLabelText(/descripción/i)).toHaveValue('Compra en COTO CICSA')
     expect(screen.getByLabelText(/^monto$/i)).toHaveValue('15.450,00')
     expect(screen.getByLabelText(/fecha/i)).toHaveValue('2026-11-28')
+  })
+})
+
+/**
+ * FE-5, la mitad de imagen — ING-3 ya existia del lado del backend y solo se
+ * podia usar con curl.
+ *
+ * Dos consecuencias de que la entrada sea una foto y no un texto, que estan en
+ * el contrato del endpoint y por eso se prueban desde aca:
+ *
+ * - **`entrada_filtrada: false`.** El filtro de datos sensibles de ING-7 corre
+ *   sobre texto; una foto se manda tal como esta. Eso no se puede esconder: la
+ *   persona tiene que poder decidir no mandar la foto del comprobante con el
+ *   CBU a la vista, y para decidirlo necesita saberlo **antes**.
+ * - **El monto siempre viene en `baja`.** Es la misma regla de ING-4 corriendo
+ *   sobre una entrada vacia: no hay texto donde verificar que el numero estaba
+ *   escrito. Asi que la confirmacion explicita se dispara siempre en este
+ *   camino, y eso es correcto y no un defecto.
+ */
+
+/** Lo que el backend contesta a una foto: monto en baja, entrada sin filtrar. */
+const DESDE_FOTO = {
+  borrador: {
+    descripcion: { valor: 'Supermercado Dia', confianza: 'alta' },
+    monto_cents: { valor: 983_000, confianza: 'baja' },
+    fecha: { valor: '2026-12-01', confianza: 'media' },
+    pagador: null,
+  },
+  degradado: false,
+  motivo: null,
+  enmascarado: [],
+  entrada_filtrada: false,
+}
+
+function backendConFoto(respuesta: unknown, estado = 200) {
+  return instalarBackend({
+    'GET /api/v1/me': { estado: 200, cuerpo: USUARIO },
+    [`GET /api/v1/groups/${ID}`]: { estado: 200, cuerpo: DETALLE },
+    [`GET /api/v1/groups/${ID}/balances`]: { estado: 200, cuerpo: BALANCES },
+    'POST /api/v1/drafts/image': { estado, cuerpo: respuesta },
+  })
+}
+
+/** Una foto de mentira: los bytes no importan, el backend es el mock. */
+function foto(nombre = 'ticket.png', bytes = 64, tipo = 'image/png') {
+  return new File([new Uint8Array(bytes)], nombre, { type: tipo })
+}
+
+async function elegirYLeer(archivo: File) {
+  const usuario = userEvent.setup()
+  await usuario.upload(await screen.findByLabelText(/foto del ticket/i), archivo)
+  await usuario.click(screen.getByRole('button', { name: /leer la foto/i }))
+  return usuario
+}
+
+describe('FE-5 | desde una foto', () => {
+  test('manda la foto en base64, sin el prefijo de data-url, con la sesion puesta', async () => {
+    conSesion()
+    const pedidos = backendConFoto(DESDE_FOTO)
+    montar(<App />, { ruta: RUTA })
+
+    await elegirYLeer(foto())
+
+    await waitFor(() => {
+      const pedido = pedidos.find((p) => p.ruta.endsWith('/drafts/image'))
+      expect(pedido?.autorizacion).toBe('Bearer vaq_token_de_prueba')
+      const cuerpo = pedido?.cuerpo as { imagen_base64?: string } | undefined
+      /**
+       * Sin el `data:image/png;base64,` adelante. El backend tolera el prefijo
+       * pero **ignora el tipo que declara** —lo decide por los bytes—, asi que
+       * mandarlo solo agranda el cuerpo de un endpoint que ya esta al limite
+       * del body parser.
+       */
+      expect(cuerpo?.imagen_base64).toBeDefined()
+      expect(cuerpo?.imagen_base64).not.toMatch(/^data:/)
+      expect(cuerpo?.imagen_base64).toMatch(/^[A-Za-z0-9+/=]+$/)
+    })
+  })
+
+  test('el borrador de la foto se muestra y el monto exige confirmacion', async () => {
+    conSesion()
+    backendConFoto(DESDE_FOTO)
+    montar(<App />, { ruta: RUTA })
+
+    const usuario = await elegirYLeer(foto())
+
+    expect(await screen.findByDisplayValue('Supermercado Dia')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('9.830,00')).toBeInTheDocument()
+    // `entrada_filtrada: false` del backend, dicho donde se esta revisando: lo
+    // que se mando ya salio sin filtrar, y eso cambia que conviene mirar.
+    expect(screen.getByText(/se envi[oó] sin filtrar/i)).toBeInTheDocument()
+
+    // Por ING-4 el monto de una foto nunca llega en alta. La pantalla no lo
+    // trata distinto por eso: la confirmacion es la misma y se dispara sola.
+    const seguir = screen.getByRole('button', { name: /seguir con el gasto/i })
+    expect(seguir).toBeDisabled()
+    await usuario.click(screen.getByRole('checkbox', { name: /revis.*monto/i }))
+    expect(seguir).toBeEnabled()
+  })
+
+  test('avisa que la foto se manda sin filtrar, y lo avisa antes de mandarla', async () => {
+    conSesion()
+    backendConFoto(DESDE_FOTO)
+    montar(<App />, { ruta: RUTA })
+
+    /**
+     * El aviso tiene que estar **antes** del envio, no despues: despues ya no
+     * hay decision que tomar. Por eso se busca con la pantalla recien abierta y
+     * sin desplegar nada —un acordeon de "ver detalles" se lo tragaria—.
+     */
+    expect(await screen.findByText(/no podemos tapar/i)).toBeVisible()
+  })
+
+  test('el camino de texto no muestra ese aviso', async () => {
+    conSesion()
+    backend(TODO_SEGURO)
+    montar(<App />, { ruta: RUTA })
+
+    await pegarYLeer('Consumo en COTO por 15.450,00')
+
+    /**
+     * Son dos avisos con dos trabajos distintos. El del formulario de foto esta
+     * siempre y sirve para decidir **antes** de mandar. Este otro cuelga del
+     * borrador y dice de donde salio lo que se esta revisando; el borrador de
+     * texto no lo lleva, porque el texto si se filtro antes de salir (ING-7).
+     */
+    await screen.findByDisplayValue('Compra en COTO CICSA')
+    expect(screen.queryByText(/se envi[oó] sin filtrar/i)).not.toBeInTheDocument()
+  })
+
+  test('un archivo que no es una foto muestra el motivo del backend, no un generico', async () => {
+    conSesion()
+    backendConFoto(
+      {
+        errors: [
+          {
+            rule: 'imagen',
+            field: 'imagen_base64',
+            message: 'Ese archivo no es una foto que podamos leer. Mandá un PNG, JPG, WEBP o GIF.',
+          },
+        ],
+      },
+      422
+    )
+    montar(<App />, { ruta: RUTA })
+
+    /**
+     * `applyAccept: false` en el setup, a proposito: el `accept` del input
+     * filtra el dialogo del sistema, no lo que se puede elegir —en "todos los
+     * archivos" el pdf entra igual—. Un test que respetara el accept probaria
+     * el dialogo del navegador y dejaria sin probar el unico caso que importa.
+     */
+    const usuario = userEvent.setup({ applyAccept: false })
+    await usuario.upload(
+      await screen.findByLabelText(/foto del ticket/i),
+      foto('contrato.pdf', 64, 'application/pdf')
+    )
+    await usuario.click(screen.getByRole('button', { name: /leer la foto/i }))
+
+    /**
+     * El 422 de ING-3 dice **cual de los cuatro problemas** tiene el archivo, y
+     * cada uno se arregla distinto. Aplanarlo a "no pudimos leer la foto" seria
+     * tirar justamente la parte util: la persona volveria a mandar el mismo pdf.
+     */
+    expect(await screen.findByRole('alert')).toHaveTextContent(/no es una foto que podamos leer/i)
+  })
+
+  test('una foto demasiado grande no llega al endpoint', async () => {
+    conSesion()
+    const pedidos = backendConFoto(DESDE_FOTO)
+    montar(<App />, { ruta: RUTA })
+
+    // 4 MB de archivo: pasa el tope de 3,75 MiB que el backend mide en bytes
+    // decodificados. Rechazarlo aca no es desconfiar del backend —el tope de
+    // verdad sigue siendo el suyo— es no hacer subir 4 MB para nada.
+    await elegirYLeer(foto('enorme.png', 4_000_000))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/pesa demasiado/i)
+    expect(pedidos.some((p) => p.ruta.endsWith('/drafts/image'))).toBe(false)
+  })
+
+  test('el boton de leer la foto dice por que no se puede apretar', async () => {
+    conSesion()
+    backendConFoto(DESDE_FOTO)
+    montar(<App />, { ruta: RUTA })
+
+    // Un boton deshabilitado y mudo deja a la persona apretandolo. El motivo
+    // esta en el DOM y asociado al boton, no solo en un gris.
+    const boton = await screen.findByRole('button', { name: /leer la foto/i })
+    expect(boton).toBeDisabled()
+    expect(screen.getByText(/eleg[íi] una foto/i)).toBeInTheDocument()
+  })
+
+  test('una degradacion desde la foto tambien deja a mano el camino manual', async () => {
+    conSesion()
+    backendConFoto({
+      borrador: null,
+      degradado: true,
+      motivo: 'timeout',
+      enmascarado: [],
+      entrada_filtrada: false,
+    })
+    montar(<App />, { ruta: RUTA })
+
+    await elegirYLeer(foto())
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/tard[óo] demasiado/i)
+    expect(screen.getByRole('link', { name: /cargarlo a mano/i })).toHaveAttribute(
+      'href',
+      `/grupos/${ID}/gastos/nuevo`
+    )
   })
 })
