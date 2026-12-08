@@ -286,8 +286,9 @@ una foto; el que mide al modelo es el test de contrato, que corre a mano. Y la
 clave esta **solo en local**: en el deploy no hay variable de entorno, asi que
 ahi el endpoint sigue degradando con `motivo: "sin_proveedor"`. Por eso la ingesta
 **no figura en las secciones 1 y 4**: la regla de este Readme es que ahi solo va
-lo que se puede demostrar en el deploy, y para eso faltan dos cosas —la clave como
-variable en Railway y la pantalla de revision de FE-5—. El estado ticket por
+lo que se puede demostrar en el deploy, y para eso falta una sola cosa: **la
+clave como variable en Railway**. La pantalla de revision ya esta, con los dos
+caminos —texto pegado y foto del ticket—. El estado ticket por
 ticket esta en 10.1.
 
 ---
@@ -1476,8 +1477,9 @@ funcion del producto:
    subio todavia porque las credenciales de demo de este Readme son publicas, y
    con la clave puesta cualquiera que entre puede gastar del credito de la cuenta.
    Es una decision de quien paga, no un olvido.
-2. ~~FE-5~~: **hecho el 3-dic**. La pantalla existe, se llega desde el grupo con
-   "Pegar un mensaje", y un campo dudoso no se puede dar por bueno sin
+2. ~~FE-5~~: **hecho el 3-dic, y la mitad de imagen el 7-dic**. La pantalla
+   existe, se llega desde el grupo con "Pegar un mensaje o una foto", acepta
+   las dos entradas, y un campo dudoso no se puede dar por bueno sin
    confirmarlo. Entrega los valores al formulario de FE-4 en vez de crear el
    gasto: el reparto se decide en un solo lugar.
 
@@ -1494,7 +1496,7 @@ disponible" —que es el comportamiento correcto, y no una demo—.
 | **FE-2** ✅ | Lista de grupos y alta de grupo | Estados de vacio, carga y error cubiertos |
 | **FE-3** ✅ | Vista de grupo con saldos | Signo legible sin depender solo del color |
 | **FE-4** ✅ | Formulario de gasto con los tres modos | El error de suma se muestra en el campo que corresponde |
-| **FE-5** 🟡 | Flujo de borrador desde texto o imagen | **Desde texto, hecho** (`src/paginas/BorradorDesdeTexto.tsx`): el boton de seguir no se puede apretar hasta confirmar **cada** campo que vino en confianza baja —editarlo tambien cuenta—, y **cuando no hay ninguno no se pide nada**, para que la confirmacion no se vuelva un tramite que se tilda sin leer. Cada motivo de ING-6 dice algo distinto y todos dejan el camino manual a la vista. 14 tests y 11 mutantes. **Desde imagen, el backend ya esta** (ING-3) y la pantalla todavia no: el endpoint se puede usar con curl, pero no hay un selector de archivo en la UI |
+| **FE-5** ✅ | Flujo de borrador desde texto o imagen | Los dos caminos, en la misma pantalla (`src/paginas/BorradorDesdeTexto.tsx`). El boton de seguir no se puede apretar hasta confirmar **cada** campo que vino en confianza baja —editarlo tambien cuenta—, y **cuando no hay ninguno no se pide nada**, para que la confirmacion no se vuelva un tramite que se tilda sin leer. Cada motivo de ING-6 dice algo distinto y todos dejan el camino manual a la vista. Desde una foto se agregan las dos consecuencias de que la entrada sea una imagen, dichas donde se puede actuar: **el aviso de que la foto se manda sin filtrar va antes del selector** (despues de mandarla ya no hay decision que tomar) y el monto, por ING-4 sobre una entrada vacia, **siempre llega en baja**, asi que la confirmacion se dispara siempre en ese camino. El `422` de ING-3 se muestra con su mensaje, que dice cual de los cuatro problemas tiene el archivo. 23 tests y 20 mutantes |
 | **FE-6** ✅ | Pantalla de cierre | Cada transferencia con alias copiable y accion de marcar como hecha |
 | **FE-7** ✅ | Responsive de 320 a 1920 px | Medido, no revisado a ojo: `e2e/tests/responsive.spec.ts` compara `scrollWidth` con `clientWidth` en las 7 pantallas a 7 anchos (320, 360, 390, 768, 1024, 1440, 1920) |
 | **FE-9** ✅ | Sumar un integrante desde la pantalla del grupo | Solo para administradores; los cuatro errores del endpoint tratados como cuatro cosas distintas, y el `404` de "ese mail no tiene cuenta" sin confundirlo con el de "este grupo no esta disponible" |
