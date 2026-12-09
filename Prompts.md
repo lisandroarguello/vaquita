@@ -55,16 +55,24 @@ El estado vive en un `HANDOFF.md` excluido del control de versiones via
 `.git/info/exclude`, para que el contexto sobreviva al cierre de una sesion sin
 ensuciar la rama de entrega.
 
-**Sin `CLAUDE.md` de proyecto ni skills propias todavia.** No hay un `.claude/`
-en el repositorio. La regla de que `app/domain/` no importe nada del framework
-(seccion 5.4) sigue siendo exactamente el tipo de regla que conviene volver un
-chequeo ejecutable y no una linea de documentacion que nadie corre: hoy se
+**Sin `CLAUDE.md` de proyecto ni skills propias todavia** *(cierto en la Entrega
+1; dejo de serlo en la 2)*. La regla de que `app/domain/` no importe nada del
+framework (seccion 5.4) sigue siendo exactamente el tipo de regla que conviene
+volver un chequeo ejecutable y no una linea de documentacion que nadie corre: se
 sostiene sola porque el dominio se escribio antes que cualquier ruta HTTP, pero
-nada la verifica.
+**nada la verifica**, y eso sigue siendo cierto hoy.
+
+**Lo que cambio despues, y es el tema de la Parte III:** el `CLAUDE.md` de
+proyecto existe desde la Entrega 2 y esta versionado en la raiz del repositorio.
+Lleva las cuatro reglas que no se negocian, el metodo de tres veredictos y las
+convenciones de idioma. Es, junto con el `HANDOFF.md`, la razon por la que los
+prompts de la entrega final pudieron ser de una palabra. Skills propias sigue sin
+haber.
 
 **Skills, subagentes y MCP: lo que efectivamente se uso.** Este bloque quedo
 pendiente en la Entrega 1 y se cerro revisando los transcripts de las cinco
-sesiones de trabajo, no de memoria.
+sesiones de trabajo, no de memoria. **Lo que sigue es el estado a esa fecha**; lo
+que cambio despues esta al final del bloque.
 
 - **Skills: una, `built-in-browser`**, para leer la plataforma del curso —el feed
   y la Leccion 1— cuando se fijaron el alcance y las fechas de entrega. Es la
@@ -79,8 +87,27 @@ sesiones de trabajo, no de memoria.
   proyecto), Gmail y Calendar (las fechas de entrega, que es lo que destrabo la
   planificacion). Se consulto tambien **Graphify**, que no tiene este repositorio
   indexado; eso se dijo en una linea y se siguio con lectura directa.
-- **System prompts: el `CLAUDE.md` global de arriba.** No hay `CLAUDE.md` de
-  proyecto ni skills propias todavia.
+- **System prompts: el `CLAUDE.md` global de arriba**, que en la Entrega 1 era
+  el unico contexto permanente.
+
+**Que cambio en la entrega final**, para que este registro no quede congelado en
+noviembre:
+
+- **Skills: dos.** A `built-in-browser` se sumo `diseno-con-mockups`, usada el
+  7-dic para la sesion de estilos: de ahi salen los **recaudos verificables
+  escritos antes de tocar el CSS** y la regla de validar midiendo en vez de
+  mirando, que es lo que encontro una regla apuntando a un `ul` inexistente y lo
+  que desmintio una pantalla que *parecia* descentrada en una captura. En la
+  Entrega 1 esa skill figuraba en el directorio de sesiones pero pertenecia a
+  otro proyecto; en esta si toco Vaquita.
+- **Subagentes: ninguno, tampoco aca.** Lo mismo que en las entregas anteriores:
+  los tickets son chicos y secuenciales.
+- **MCP: los mismos cuatro, mas el navegador de Chrome**, usado el 9-dic para
+  dejar abiertas las dos pantallas donde iba la clave de API. Ninguno escribio
+  codigo; todos traen informacion de afuera o manejan el navegador.
+- **El contexto permanente dejo de ser uno y paso a ser tres:** el `CLAUDE.md`
+  global, el `CLAUDE.md` de proyecto y el `HANDOFF.md`. La Parte III explica por
+  que eso termino importando mas que cualquier prompt.
 
 ---
 
@@ -415,7 +442,7 @@ los que empujaron el proyecto entero fueron estos, textuales:
 
 > `Si, la clave`
 
-No es que el trabajo se volviera trivial: ING-5 son 31 tests, 14 mutantes, un
+No es que el trabajo se volviera trivial: ING-5 son 34 tests, 14 mutantes, un
 modulo de dominio nuevo, un endpoint, un repositorio y una pantalla. Lo que pasa
 es que **todo lo que antes viajaba en el prompt ya vivia en otro lado**:
 
