@@ -51,13 +51,30 @@ const BALANCES = {
   sums_to_zero: true,
 }
 
-function conFormulario(alta: Manejador = { estado: 201, cuerpo: { expense: { id: 'e1' } } }) {
+/**
+ * La sugerencia de ING-5 se pide sola al abrir la pantalla, asi que **toda**
+ * prueba de este formulario tiene que declarar esa ruta: el backend de mentira
+ * falla a proposito con las rutas que el test no declaro, y eso es justamente
+ * lo que avisa que una pantalla empezo a pedir algo nuevo.
+ *
+ * Por omision contesta `null` —un grupo sin costumbres todavia—, que es el caso
+ * en el que el resto de los tests de FE-4 no tiene por que pensar.
+ */
+function conFormulario(
+  alta: Manejador = { estado: 201, cuerpo: { expense: { id: 'e1' } } },
+  sugerencias: Record<string, Manejador> = {}
+) {
   window.localStorage.setItem(CLAVE, 'vaq_token_guardado')
   return instalarBackend({
     'GET /api/v1/me': { estado: 200, cuerpo: { user: USUARIO } },
     [`GET /api/v1/groups/${ID}`]: { estado: 200, cuerpo: DETALLE },
     [`GET /api/v1/groups/${ID}/balances`]: { estado: 200, cuerpo: BALANCES },
+    [`GET /api/v1/groups/${ID}/expenses/suggestion`]: {
+      estado: 200,
+      cuerpo: { sugerencia: null },
+    },
     [`POST /api/v1/groups/${ID}/expenses`]: alta,
+    ...sugerencias,
   })
 }
 
@@ -238,10 +255,7 @@ describe('gasto | porcentajes', () => {
     await usuario.type(screen.getByLabelText(/porcentaje de bruno/i), '50.005')
 
     expect(screen.getByLabelText(/porcentaje de bruno/i)).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByLabelText(/porcentaje de ana/i)).not.toHaveAttribute(
-      'aria-invalid',
-      'true'
-    )
+    expect(screen.getByLabelText(/porcentaje de ana/i)).not.toHaveAttribute('aria-invalid', 'true')
     // Y no dice "faltan 49,995 puntos", que manda a corregir el renglon de Ana.
     expect(screen.queryByText(/faltan/i)).not.toBeInTheDocument()
   })
@@ -347,15 +361,9 @@ describe('gasto | lo que contesta el backend', () => {
     // que mando el formulario, y marcar el renglon equivocado es peor que no
     // marcar ninguno.
     await waitFor(() =>
-      expect(screen.getByLabelText(/porcentaje de bruno/i)).toHaveAttribute(
-        'aria-invalid',
-        'true'
-      )
+      expect(screen.getByLabelText(/porcentaje de bruno/i)).toHaveAttribute('aria-invalid', 'true')
     )
-    expect(screen.getByLabelText(/porcentaje de ana/i)).not.toHaveAttribute(
-      'aria-invalid',
-      'true'
-    )
+    expect(screen.getByLabelText(/porcentaje de ana/i)).not.toHaveAttribute('aria-invalid', 'true')
   })
 
   test('el 400 del monto se muestra en el monto', async () => {
@@ -463,7 +471,9 @@ describe('gasto | cuando no se completan todos los renglones', () => {
     const pedidos = conFormulario({
       estado: 422,
       cuerpo: {
-        errors: [{ rule: 'share_invalida', field: 'shares[0].amount_cents', message: 'Esa parte no va.' }],
+        errors: [
+          { rule: 'share_invalida', field: 'shares[0].amount_cents', message: 'Esa parte no va.' },
+        ],
       },
     })
 
@@ -481,5 +491,117 @@ describe('gasto | cuando no se completan todos los renglones', () => {
       expect(screen.getByLabelText(/monto de bruno/i)).toHaveAttribute('aria-invalid', 'true')
     )
     expect(screen.getByLabelText(/monto de ana/i)).not.toHaveAttribute('aria-invalid', 'true')
+  })
+})
+
+/**
+ * ING-5 — el reparto que el grupo ya usa para esta clase de gasto.
+ *
+ * Dos decisiones que estos tests fijan, y que son el ticket entero:
+ *
+ * 1. **Se ofrece, no se aplica.** Cambiar el reparto solo, aunque la costumbre
+ *    sea clarisima, es mover plata de lugar sin que nadie lo pida; y el que
+ *    carga el gasto puede no mirar el bloque del reparto si cree que ya esta.
+ * 2. **Se dice en que se basa.** "Lo repartiste asi en 3 gastos de nafta" se
+ *    puede discutir; una sugerencia sin su razon solo se puede creer. Es
+ *    ademas lo unico que distingue una costumbre firme de un unico gasto
+ *    suelto que casualmente quedo primero.
+ */
+
+const SUGERENCIA_NAFTA = {
+  sugerencia: {
+    participantes: [{ membership_id: ANA, display_name: 'Ana' }],
+    base: 'descripcion',
+    sobre_cuantos_gastos: 3,
+  },
+}
+
+describe('gasto | la sugerencia de reparto (ING-5)', () => {
+  test('ofrece el reparto de siempre, diciendo en cuantos gastos se basa', async () => {
+    conFormulario(undefined, {
+      [`GET /api/v1/groups/${ID}/expenses/suggestion`]: { estado: 200, cuerpo: SUGERENCIA_NAFTA },
+    })
+    montar(<App />, { ruta: RUTA })
+
+    const oferta = await screen.findByText(/repartiste.*3 gastos/i)
+    expect(oferta).toBeInTheDocument()
+    // Con el nombre adentro: "el reparto de siempre" no dice a quien incluye.
+    expect(oferta).toHaveTextContent(/ana/i)
+  })
+
+  test('no se aplica sola: el reparto no cambia hasta que alguien lo pide', async () => {
+    conFormulario(undefined, {
+      [`GET /api/v1/groups/${ID}/expenses/suggestion`]: { estado: 200, cuerpo: SUGERENCIA_NAFTA },
+    })
+    montar(<App />, { ruta: RUTA })
+
+    await screen.findByText(/repartiste/i)
+    // La sugerencia deja a Bruno afuera. Mientras no se acepte, Bruno sigue
+    // participando: cambiarlo solo seria mover plata sin que nadie lo pida.
+    expect(screen.getByRole('checkbox', { name: /bruno/i })).toBeChecked()
+  })
+
+  test('al usarla, participan los sugeridos y solo ellos', async () => {
+    const usuario = userEvent.setup()
+    conFormulario(undefined, {
+      [`GET /api/v1/groups/${ID}/expenses/suggestion`]: { estado: 200, cuerpo: SUGERENCIA_NAFTA },
+    })
+    montar(<App />, { ruta: RUTA })
+
+    await usuario.click(await screen.findByRole('button', { name: /usar ese reparto/i }))
+
+    expect(screen.getByRole('checkbox', { name: /ana/i })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: /bruno/i })).not.toBeChecked()
+  })
+
+  test('sin costumbres todavia no se ofrece nada', async () => {
+    conFormulario()
+    montar(<App />, { ruta: RUTA })
+
+    await screen.findByRole('heading', { name: /cargar un gasto/i })
+    // Un grupo nuevo: inventar una sugerencia ahi seria inventar el reparto.
+    expect(screen.queryByRole('button', { name: /usar ese reparto/i })).not.toBeInTheDocument()
+  })
+
+  test('se vuelve a preguntar con la descripcion escrita, al salir del campo', async () => {
+    const usuario = userEvent.setup()
+    const pedidos = conFormulario(undefined, {
+      [`GET /api/v1/groups/${ID}/expenses/suggestion?descripcion=Nafta%20de%20la%20vuelta`]: {
+        estado: 200,
+        cuerpo: SUGERENCIA_NAFTA,
+      },
+    })
+    montar(<App />, { ruta: RUTA })
+
+    await usuario.type(await screen.findByLabelText(/descripción/i), 'Nafta de la vuelta')
+    // Al salir del campo y no en cada tecla: una consulta por letra son veinte
+    // pedidos para una respuesta que solo cambia cuando la frase esta entera.
+    await usuario.tab()
+
+    expect(await screen.findByText(/repartiste.*3 gastos/i)).toBeInTheDocument()
+    await waitFor(() => {
+      expect(
+        pedidos.filter((p) => p.ruta.includes('/expenses/suggestion?descripcion=')).length
+      ).toBe(1)
+    })
+  })
+
+  test('con montos exactos no se ofrece: ahi el reparto no es un conjunto', async () => {
+    const usuario = userEvent.setup()
+    conFormulario(undefined, {
+      [`GET /api/v1/groups/${ID}/expenses/suggestion`]: { estado: 200, cuerpo: SUGERENCIA_NAFTA },
+    })
+    montar(<App />, { ruta: RUTA })
+
+    await screen.findByText(/repartiste/i)
+    await usuario.click(screen.getByLabelText(/montos exactos/i))
+
+    /**
+     * El historial dice **quienes** participaron, no cuanto puso cada uno. En
+     * modo exacto o por porcentajes, aplicar un conjunto de participantes no
+     * completa nada y deja la cuenta sin cerrar: la sugerencia no tiene que
+     * aparecer donde no puede ayudar.
+     */
+    expect(screen.queryByRole('button', { name: /usar ese reparto/i })).not.toBeInTheDocument()
   })
 })

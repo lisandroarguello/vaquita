@@ -1,5 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { Money } from '#domain/money'
+import { sugerirParticipantes } from '#domain/sugerencia'
 import {
   porcentaje,
   repartirEnPartesIguales,
@@ -13,6 +14,7 @@ import {
   crearGasto,
   gastoPorId,
   gastosDe,
+  repartosPasados,
 } from '#repositories/gasto_repository'
 import type { GastoConReparto, ParteDelGasto } from '#repositories/gasto_repository'
 import { cargarGrupo, integrantesDe } from '#repositories/grupo_repository'
@@ -21,6 +23,7 @@ import {
   actualizarGastoValidator,
   crearGastoValidator,
   historialValidator,
+  sugerenciaValidator,
 } from '#validators/gasto_validator'
 import { errorDe, errorDeRol, errorDeValidacion, grupoCerrado } from '#controllers/respuestas'
 
@@ -63,6 +66,59 @@ export default class ExpensesController {
       page: pagina,
       per_page: porPagina,
       total,
+    }
+  }
+
+  /**
+   * ING-5 — `GET /api/v1/groups/:id/expenses/suggestion?descripcion=...`.
+   *
+   * Propone **el reparto que este grupo ya usa** para esta clase de gasto. La
+   * regla vive en `app/domain/sugerencia.ts` y es determinista: no llama a
+   * ningun modelo, asi que esto funciona —y se puede demostrar— sin clave de
+   * API, y sobre todo se puede explicar a quien lo recibe.
+   *
+   * Lo unico que el controlador agrega a la regla es **quien puede participar
+   * hoy**: un integrante inactivo sale del historial antes de contar. Un
+   * reparto donde estaba alguien que ya no esta se proyecta sobre los que
+   * quedan, que es lo que esa costumbre significa para un gasto nuevo. La
+   * alternativa —descartar esos gastos enteros— tiraria el historial de un
+   * grupo justo cuando cambia de integrantes, que es cuando mas sirve.
+   *
+   * Sin historial util la respuesta es `{ sugerencia: null }` con 200: que un
+   * grupo nuevo no tenga costumbres no es un error de nadie.
+   */
+  async suggestion({ params, request, response }: HttpContext) {
+    let filtros: { descripcion?: string }
+    try {
+      filtros = await sugerenciaValidator.validate(request.qs())
+    } catch (error) {
+      return response.badRequest(errorDeValidacion(error))
+    }
+
+    const integrantes = await integrantesDe(params.id)
+    const activos = new Set(integrantes.filter((i) => i.activo).map((i) => i.id))
+
+    const pasados = await repartosPasados(params.id)
+    const historial = pasados.map((g) => ({
+      ...g,
+      participantes: g.participantes.filter((id) => activos.has(id)),
+    }))
+
+    const sugerencia = sugerirParticipantes(filtros.descripcion ?? '', historial)
+    if (sugerencia === null) return { sugerencia: null }
+
+    const nombre = new Map(integrantes.map((i) => [i.id, i.nombre]))
+    return {
+      sugerencia: {
+        // Con el nombre al lado: la pantalla tiene que poder decir "Ana y
+        // Carla" sin volver a cruzar ids contra la lista de integrantes.
+        participantes: sugerencia.participantes.map((id) => ({
+          membership_id: id,
+          display_name: nombre.get(id) ?? '',
+        })),
+        base: sugerencia.base,
+        sobre_cuantos_gastos: sugerencia.sobreCuantosGastos,
+      },
     }
   }
 

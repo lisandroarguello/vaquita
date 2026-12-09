@@ -73,6 +73,9 @@ router
         router.post('/members', [MembershipsController, 'store'])
         router.patch('/members/:mid', [MembershipsController, 'update'])
         router.get('/expenses', [ExpensesController, 'index'])
+        // Antes que cualquier `/expenses/:algo`: una ruta con parametro se
+        // comeria "suggestion" como si fuera el id de un gasto.
+        router.get('/expenses/suggestion', [ExpensesController, 'suggestion'])
         router.post('/expenses', [ExpensesController, 'store'])
         router.patch('/expenses/:eid', [ExpensesController, 'update'])
         router.delete('/expenses/:eid', [ExpensesController, 'destroy'])

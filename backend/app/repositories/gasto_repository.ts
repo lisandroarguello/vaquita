@@ -314,3 +314,46 @@ function armar(
     partes,
   }
 }
+
+/**
+ * ING-5 — los repartos pasados del grupo, para sugerir el proximo.
+ *
+ * Trae **solo lo que la regla necesita**: descripcion, fecha y quienes
+ * participaron. Ni montos ni nombres, porque la sugerencia no los mira y un
+ * SELECT que trae de mas invita a que alguien empiece a mirarlos.
+ *
+ * Dos filtros que son decisiones y no detalles:
+ *
+ * - **Solo gastos activos.** Un gasto anulado es historial para la auditoria,
+ *   no una costumbre a repetir: se anulo justamente porque no estaba bien.
+ * - **Solo partes mayores a cero.** Un reparto exacto puede asignarle `0` a
+ *   alguien, y esa persona no participo del gasto: contarla como participante
+ *   haria que la sugerencia proponga incluir a quien no le toco nada.
+ *
+ * El `limite` acota a los mas recientes: la costumbre de un grupo es lo que
+ * hace **ahora**, y ademas evita que un grupo con mil gastos pague una consulta
+ * de mil filas por cada tecla.
+ */
+export async function repartosPasados(
+  grupoId: string,
+  limite = 50
+): Promise<{ descripcion: string; participantes: string[]; fecha: string }[]> {
+  const { rows } = await db.rawQuery(
+    `SELECT e.description,
+            to_char(e.incurred_on, 'YYYY-MM-DD') AS fecha,
+            array_agg(s.membership_id::text) AS participantes
+       FROM expenses e
+       JOIN expense_shares s ON s.expense_id = e.id
+      WHERE e.group_id = ? AND e.status = 'active' AND s.share_cents > 0
+      GROUP BY e.id, e.description, e.incurred_on, e.created_at
+      ORDER BY e.incurred_on DESC, e.created_at DESC
+      LIMIT ?`,
+    [grupoId, limite]
+  )
+
+  return rows.map((r: Record<string, unknown>) => ({
+    descripcion: r.description as string,
+    fecha: r.fecha as string,
+    participantes: r.participantes as string[],
+  }))
+}

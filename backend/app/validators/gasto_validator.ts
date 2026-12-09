@@ -116,3 +116,18 @@ export const historialValidator = vine.compile(
     per_page: vine.number({ strict: false }).withoutDecimals().range([1, 100]).optional(),
   })
 )
+
+/**
+ * ING-5 — la descripcion sobre la que se pide la sugerencia.
+ *
+ * Opcional a proposito: pedirla con el campo todavia vacio es el caso normal
+ * —la pantalla la ofrece antes de que la persona escriba— y la respuesta
+ * correcta ahi es la costumbre del grupo, no un 400. El tope es el mismo que el
+ * de la descripcion de un gasto: lo que no se puede guardar tampoco hace falta
+ * poder consultarlo.
+ */
+export const sugerenciaValidator = vine.compile(
+  vine.object({
+    descripcion: vine.string().trim().maxLength(200).optional(),
+  })
+)

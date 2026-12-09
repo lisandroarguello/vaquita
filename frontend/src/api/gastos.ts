@@ -32,3 +32,35 @@ export interface GastoNuevo {
 export function crearGasto(grupoId: string, gasto: GastoNuevo): Promise<unknown> {
   return pedir(`/groups/${grupoId}/expenses`, { metodo: 'POST', cuerpo: gasto })
 }
+
+/**
+ * ING-5 — el reparto que este grupo ya usa para esta clase de gasto.
+ *
+ * Determinista del lado del backend: no hay modelo de por medio, asi que esto
+ * contesta igual sin clave de API y la pantalla puede **explicar** la
+ * sugerencia —"lo repartiste asi en 3 gastos"— en vez de pedir fe.
+ *
+ * `null` no es un error: un grupo sin gastos no tiene costumbres y la pantalla
+ * simplemente no ofrece nada.
+ */
+export type BaseDeLaSugerencia = 'descripcion' | 'grupo'
+
+export interface SugerenciaDeReparto {
+  participantes: { membership_id: string; display_name: string }[]
+  base: BaseDeLaSugerencia
+  sobre_cuantos_gastos: number
+}
+
+export function claveDeSugerencia(grupoId: string, descripcion: string) {
+  return ['sugerencia', grupoId, descripcion] as const
+}
+
+export function cargarSugerencia(
+  grupoId: string,
+  descripcion: string
+): Promise<{ sugerencia: SugerenciaDeReparto | null }> {
+  // Sin descripcion no se manda el parametro: el backend contesta la costumbre
+  // del grupo, y un `?descripcion=` vacio diria lo mismo con una url mas fea.
+  const cola = descripcion.trim() === '' ? '' : `?descripcion=${encodeURIComponent(descripcion)}`
+  return pedir(`/groups/${grupoId}/expenses/suggestion${cola}`)
+}

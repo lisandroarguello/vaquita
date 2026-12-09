@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
-import { crearGasto, gastoPorId } from '#repositories/gasto_repository'
+import { crearGasto, gastoPorId, repartosPasados } from '#repositories/gasto_repository'
 
 /**
  * El repositorio de gastos contra Postgres de verdad, y en particular **su
@@ -122,5 +122,75 @@ test.group('gasto_repository | el reparto que no cierra no pasa', (group) => {
       leido!.partes.reduce((acc, p) => acc + p.cents, 0),
       30000
     )
+  })
+})
+
+/**
+ * ING-5 — lo que `repartosPasados` trae y lo que no.
+ *
+ * Esto entra por abajo, igual que el bloque del trigger, y por el mismo motivo:
+ * **tres mutantes del SQL sobrevivieron a los nueve tests funcionales**. El
+ * filtro por grupo sobrevivio porque el controlador vuelve a filtrar por
+ * integrantes activos y tapa la mezcla; los de "gasto anulado" y "parte en
+ * cero" sobrevivieron porque, con los datos que esos tests usan, el conjunto
+ * ganador era el mismo con o sin la fila de mas.
+ *
+ * Un filtro que ningun test acusa es un filtro que el proximo borra por inutil,
+ * y el sintoma —una sugerencia armada con gastos de otro grupo— aparece lejos
+ * de aca.
+ */
+test.group('gasto_repository | el historial que alimenta la sugerencia', (group) => {
+  group.each.setup(() => limpiar())
+  group.each.teardown(() => limpiar())
+
+  test('solo los gastos del grupo que se pide', async ({ assert }) => {
+    const g = await armarGrupo()
+    const { rows: otros } = await db.rawQuery(
+      `INSERT INTO groups (name, currency, created_by)
+       SELECT 'Otro', 'ARS', created_by FROM groups WHERE id = ? RETURNING id`,
+      [g.grupo]
+    )
+    const { rows: suMembresia } = await db.rawQuery(
+      `INSERT INTO memberships (group_id, user_id, role)
+       SELECT ?, user_id, 'admin' FROM memberships WHERE id = ? RETURNING id`,
+      [otros[0].id, g.uno]
+    )
+
+    await crearGasto(datosDe(g), () => [{ membresiaId: g.uno, cents: 30000 }])
+    await crearGasto(
+      {
+        ...datosDe(g),
+        grupoId: otros[0].id,
+        pagadoPor: suMembresia[0].id,
+        cargadoPor: suMembresia[0].id,
+        descripcion: 'Gasto del otro grupo',
+      },
+      () => [{ membresiaId: suMembresia[0].id, cents: 30000 }]
+    )
+
+    const historial = await repartosPasados(g.grupo)
+    assert.lengthOf(historial, 1)
+    assert.equal(historial[0].descripcion, 'Asado')
+  })
+
+  test('un gasto anulado no es una costumbre', async ({ assert }) => {
+    const g = await armarGrupo()
+    const gasto = await crearGasto(datosDe(g), () => [{ membresiaId: g.uno, cents: 30000 }])
+    await db.rawQuery(`UPDATE expenses SET status = 'voided' WHERE id = ?`, [gasto.id])
+
+    // Se anulo porque no estaba bien: proponerlo de nuevo es proponer el error
+    // que alguien ya corrigio.
+    assert.lengthOf(await repartosPasados(g.grupo), 0)
+  })
+
+  test('a quien le toco cero no participo del gasto', async ({ assert }) => {
+    const g = await armarGrupo()
+    await crearGasto({ ...datosDe(g), modo: 'exact' }, () => [
+      { membresiaId: g.uno, cents: 30000 },
+      { membresiaId: g.dos, cents: 0 },
+    ])
+
+    const historial = await repartosPasados(g.grupo)
+    assert.deepEqual(historial[0].participantes, [g.uno])
   })
 })

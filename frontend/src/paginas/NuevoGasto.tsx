@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ErrorApi } from '../api/cliente'
 import { cargarGrupo, claveDeBalances, claveDeGrupo } from '../api/grupos'
 import type { Integrante } from '../api/grupos'
-import { crearGasto } from '../api/gastos'
+import { cargarSugerencia, claveDeSugerencia, crearGasto } from '../api/gastos'
 import type { ModoDeDivision, Parte } from '../api/gastos'
 import { montoATexto } from '../dinero'
 import { montoACentavos } from '../monto'
@@ -70,6 +70,38 @@ export function NuevoGasto() {
   const [montos, setMontos] = useState<Record<string, string>>({})
   const [porcentajes, setPorcentajes] = useState<Record<string, string>>({})
 
+  /**
+   * ING-5 — la descripcion sobre la que se consulto la costumbre del grupo.
+   *
+   * Se actualiza **al salir del campo** y no en cada tecla: una consulta por
+   * letra son veinte pedidos para una respuesta que solo cambia cuando la frase
+   * esta entera. Y al salir, y no con un temporizador, porque "cuando termine
+   * de escribir" es una adivinanza y "cuando se fue del campo" es un hecho.
+   */
+  const [descripcionConsultada, setDescripcionConsultada] = useState(sugerido?.descripcion ?? '')
+
+  const sugerencia = useQuery({
+    queryKey: claveDeSugerencia(id, descripcionConsultada),
+    queryFn: () => cargarSugerencia(id, descripcionConsultada),
+  })
+
+  /**
+   * Solo en `equal`. El historial dice **quienes** participaron, no cuanto puso
+   * cada uno: en modo exacto o por porcentajes un conjunto de participantes no
+   * completa nada y dejaria la cuenta sin cerrar. Una sugerencia que aparece
+   * donde no puede ayudar es ruido, y el ruido se aprende a ignorar.
+   */
+  const ofrecida =
+    modo === 'equal' && (sugerencia.data?.sugerencia ?? null) !== null
+      ? sugerencia.data!.sugerencia!
+      : null
+
+  function usarLaSugerencia() {
+    if (ofrecida === null) return
+    const adentro = new Set(ofrecida.participantes.map((p) => p.membership_id))
+    setAfuera(new Set(activos.filter((i) => !adentro.has(i.id)).map((i) => i.id)))
+  }
+
   const [errorDe, setErrorDe] = useState<Record<string, string>>({})
   const [errorDeRenglon, setErrorDeRenglon] = useState<{ id: string; motivo: string } | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
@@ -108,7 +140,8 @@ export function NuevoGasto() {
       : null
 
   const cierra =
-    modo === 'equal' || (diferencia !== null && 'estado' in diferencia && diferencia.estado === 'cierra')
+    modo === 'equal' ||
+    (diferencia !== null && 'estado' in diferencia && diferencia.estado === 'cierra')
 
   const alta = useMutation({
     mutationFn: (gasto: Parameters<typeof crearGasto>[1]) => crearGasto(id, gasto),
@@ -259,6 +292,7 @@ export function NuevoGasto() {
           maxLength={200}
           aria-invalid={errorDe.description !== undefined}
           onChange={(e) => setDescripcion(e.target.value)}
+          onBlur={() => setDescripcionConsultada(descripcion)}
         />
 
         <label htmlFor="monto">Monto</label>
@@ -311,6 +345,26 @@ export function NuevoGasto() {
 
         <fieldset>
           <legend>El reparto</legend>
+
+          {/* Se ofrece, no se aplica: cambiar el reparto solo —aunque la
+              costumbre sea clarisima— es mover plata de lugar sin que nadie lo
+              pida, y quien carga el gasto puede no mirar este bloque si cree
+              que ya esta resuelto. Y se dice en que se basa, porque una
+              sugerencia con su razon se puede discutir y una sin razon solo se
+              puede creer. */}
+          {ofrecida !== null && (
+            <p>
+              {ofrecida.base === 'descripcion'
+                ? 'Gastos parecidos: lo repartiste'
+                : 'En este grupo lo repartiste'}{' '}
+              entre {ofrecida.participantes.map((p) => p.display_name).join(', ')} en{' '}
+              {ofrecida.sobre_cuantos_gastos}{' '}
+              {ofrecida.sobre_cuantos_gastos === 1 ? 'gasto' : 'gastos'}.{' '}
+              <button type="button" onClick={usarLaSugerencia}>
+                Usar ese reparto
+              </button>
+            </p>
+          )}
 
           {activos.map((integrante) => (
             <Renglon
@@ -414,9 +468,7 @@ function Renglon({
 
   return (
     <span>
-      <label htmlFor={`porcentaje-${integrante.id}`}>
-        Porcentaje de {integrante.display_name}
-      </label>
+      <label htmlFor={`porcentaje-${integrante.id}`}>Porcentaje de {integrante.display_name}</label>
       <input
         id={`porcentaje-${integrante.id}`}
         inputMode="decimal"
@@ -442,7 +494,9 @@ function puntosATexto(centesimas: number): string {
 }
 
 function textoDeLaDiferencia(
-  diferencia: NonNullable<ReturnType<typeof diferenciaExacta>> | ReturnType<typeof diferenciaPorcentual>,
+  diferencia:
+    | NonNullable<ReturnType<typeof diferenciaExacta>>
+    | ReturnType<typeof diferenciaPorcentual>,
   modo: ModoDeDivision,
   moneda: string
 ): string {

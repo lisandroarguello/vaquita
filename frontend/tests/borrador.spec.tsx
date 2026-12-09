@@ -107,6 +107,14 @@ function backend(respuestaDelBorrador: unknown, estado = 200) {
     'GET /api/v1/me': { estado: 200, cuerpo: USUARIO },
     [`GET /api/v1/groups/${ID}`]: { estado: 200, cuerpo: DETALLE },
     [`GET /api/v1/groups/${ID}/balances`]: { estado: 200, cuerpo: BALANCES },
+    // El formulario de FE-4, al que se llega desde aca, pide la sugerencia de
+    // ING-5 apenas abre. Sin declararla, el pedido explota contra el backend de
+    // mentira y el test pasaria igual —la pantalla no muestra sugerencia—, que
+    // es la clase de verde que no significa nada.
+    [`GET /api/v1/groups/${ID}/expenses/suggestion?descripcion=Compra%20en%20COTO%20CICSA`]: {
+      estado: 200,
+      cuerpo: { sugerencia: null },
+    },
     'POST /api/v1/drafts/text': { estado, cuerpo: respuestaDelBorrador },
   })
 }
@@ -404,6 +412,14 @@ function backendConFoto(respuesta: unknown, estado = 200) {
     'GET /api/v1/me': { estado: 200, cuerpo: USUARIO },
     [`GET /api/v1/groups/${ID}`]: { estado: 200, cuerpo: DETALLE },
     [`GET /api/v1/groups/${ID}/balances`]: { estado: 200, cuerpo: BALANCES },
+    // El formulario de FE-4, al que se llega desde aca, pide la sugerencia de
+    // ING-5 apenas abre. Sin declararla, el pedido explota contra el backend de
+    // mentira y el test pasaria igual —la pantalla no muestra sugerencia—, que
+    // es la clase de verde que no significa nada.
+    [`GET /api/v1/groups/${ID}/expenses/suggestion?descripcion=Compra%20en%20COTO%20CICSA`]: {
+      estado: 200,
+      cuerpo: { sugerencia: null },
+    },
     'POST /api/v1/drafts/image': { estado, cuerpo: respuesta },
   })
 }
