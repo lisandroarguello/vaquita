@@ -736,9 +736,9 @@ tasa seria la primera linea del backlog y no la ultima.
 
 ### 5.7 Tests
 
-> Plantilla oficial 2.6. **659 tests** hoy, medidos el 9-dic-2026: 298 unitarios
+> Plantilla oficial 2.6. **666 tests** hoy, medidos el 9-dic-2026: 298 unitarios
 > (176 de dominio puro, 116 de la ingesta y 6 de conexion), 54 de esquema, 123
-> funcionales, 160 del frontend y 24 en navegador (el recorrido completo, los
+> funcionales, 167 del frontend y 24 en navegador (el recorrido completo, los
 > siete anchos de FE-7 y las reglas AA de FE-8 sobre siete pantallas, mas el
 > borrador con campos dudosos). Corren en CI en cada push.
 >
@@ -749,7 +749,7 @@ tasa seria la primera linea del backlog y no la ultima.
 >
 > Dos de los tests de extremo a extremo son el espejo de eso: afirman que **sin**
 > clave el endpoint degrada con `motivo: "sin_proveedor"`, asi que se saltean
-> cuando hay una configurada en local. Son 661 pasando y 1 salteado en CI, y 659
+> cuando hay una configurada en local. Son 668 pasando y 1 salteado en CI, y 666
 > pasando y 3 salteados en una maquina con clave. Un test que afirma lo contrario
 > de lo que la maquina tiene configurado no puede pasar: lo honesto es saltearlo y
 > decir que se salteo.
@@ -1771,7 +1771,7 @@ bash scripts/correr-suite.sh unit        # 298, dominio e ingesta, sin base
 bash scripts/correr-suite.sh database    # 54, el esquema contra Postgres
 bash scripts/correr-suite.sh functional  # 123, de la ruta HTTP a la base y de vuelta
 cd ../frontend
-bash scripts/correr-tests.sh             # 160, las pantallas sobre jsdom
+bash scripts/correr-tests.sh             # 167, las pantallas sobre jsdom
 cd ../e2e
 bash scripts/correr-e2e.sh               # 24, el recorrido y las medidas de pantalla
 ```
