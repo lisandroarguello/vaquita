@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { contar } from '../plural'
 import { ErrorApi } from '../api/cliente'
 import {
   cargarBalances,
@@ -117,9 +118,9 @@ function Vista({ detalle, balances }: { detalle: DetalleDeGrupo; balances: Balan
       </nav>
 
       <section role="group" aria-label="Totales del grupo">
-        <p>{totals.expense_count} gastos</p>
+        <p>{contar(totals.expense_count, 'gasto', 'gastos')}</p>
         <p>{montoATexto(totals.expense_total_cents, group.currency)} gastados</p>
-        <p>{totals.payment_count} pagos registrados</p>
+        <p>{contar(totals.payment_count, 'pago registrado', 'pagos registrados')}</p>
       </section>
 
       <h3>Saldos</h3>

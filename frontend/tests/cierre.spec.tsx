@@ -220,6 +220,10 @@ describe('cierre | el alias de cobro', () => {
     // cero en pantalla. El alias es una comodidad, no un requisito: la plata se
     // puede mover igual preguntandole a la persona.
     expect(deCaro).toHaveTextContent(/4\.500,00/)
+    // Un plan de una sola transferencia no dice "1 transferencias".
+    const resumen = screen.getByRole('status', { name: /transferencias del plan/i })
+    expect(resumen).toHaveTextContent('1 transferencia en vez de')
+    expect(resumen).not.toHaveTextContent('1 transferencias')
     expect(deCaro).toHaveTextContent(/no cargó dónde cobrar|no cargo donde cobrar/i)
     expect(within(deCaro).queryByRole('button', { name: /copiar/i })).not.toBeInTheDocument()
   })

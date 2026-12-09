@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { contar } from '../plural'
 import { ErrorApi, pedir } from '../api/cliente'
 import { cargarGrupo, claveDeGrupo } from '../api/grupos'
 import { cargarPlan, claveDeCierre, registrarPago } from '../api/cierre'
@@ -119,7 +120,8 @@ function Vista({
         <>
           {/* El numero solo no dice nada; la comparacion si. */}
           <p role="status" aria-label="Transferencias del plan" aria-live="polite">
-            {plan.transfer_count} transferencias en vez de {plan.naive_transfer_count}
+            {contar(plan.transfer_count, 'transferencia', 'transferencias')} en vez de{' '}
+            {plan.naive_transfer_count}
             {ahorradas > 0 && `: ${ahorradas} menos que haciéndolo a mano`}
           </p>
 

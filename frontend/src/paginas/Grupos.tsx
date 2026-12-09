@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { contar } from '../plural'
 import { ErrorApi } from '../api/cliente'
 import { CLAVE_GRUPOS, crearGrupo, listarGrupos } from '../api/grupos'
 import type { GrupoListado } from '../api/grupos'
@@ -64,7 +65,7 @@ function Fila({ grupo }: { grupo: GrupoListado }) {
     // cuando se lo lee de a uno, con un lector de pantalla o en un test.
     <li aria-label={grupo.name} data-tono={saldo.tono}>
       <Link to={`/grupos/${grupo.id}`}>{grupo.name}</Link>
-      <p>{grupo.member_count} integrantes</p>
+      <p>{contar(grupo.member_count, 'integrante', 'integrantes')}</p>
       <p>
         {/* El signo en palabras primero y el monto en absoluto despues: el color
             y el menos no son los que comunican el signo (FE-3). */}

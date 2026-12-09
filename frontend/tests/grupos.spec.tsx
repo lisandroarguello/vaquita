@@ -65,6 +65,16 @@ describe('grupos | los tres estados del listado', () => {
     expect(await screen.findByText('Finde en la costa')).toBeInTheDocument()
   })
 
+  test('un grupo de un solo integrante no dice "1 integrantes"', async () => {
+    conSesion({ estado: 200, cuerpo: { groups: [{ ...GRUPO_COSTA, member_count: 1 }] } })
+
+    montar(<App />, { ruta: '/' })
+
+    const item = await screen.findByRole('listitem', { name: 'Finde en la costa' })
+    expect(item).toHaveTextContent('1 integrante')
+    expect(item).not.toHaveTextContent('1 integrantes')
+  })
+
   test('sin grupos invita a crear el primero, y no parece un error', async () => {
     conSesion({ estado: 200, cuerpo: { groups: [] } })
 

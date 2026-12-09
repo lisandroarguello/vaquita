@@ -78,6 +78,31 @@ describe('grupo | la cabecera y los totales', () => {
     expect(totales).toHaveTextContent('45.000,00')
   })
 
+  /**
+   * El deploy mostraba "1 pagos registrados" en la primera pantalla que alguien
+   * mira. Un contador sin concordancia se lee como un descuido.
+   */
+  test('con uno solo, los contadores van en singular', async () => {
+    conSesion({
+      [`GET /api/v1/groups/${ID}`]: {
+        estado: 200,
+        cuerpo: {
+          ...DETALLE,
+          totals: { expense_count: 1, expense_total_cents: 4500000, payment_count: 1 },
+        },
+      },
+      [`GET /api/v1/groups/${ID}/balances`]: { estado: 200, cuerpo: BALANCES },
+    })
+
+    montar(<App />, { ruta: `/grupos/${ID}` })
+
+    const totales = await screen.findByRole('group', { name: /totales/i })
+    expect(totales).toHaveTextContent('1 gasto')
+    expect(totales).not.toHaveTextContent('1 gastos')
+    expect(totales).toHaveTextContent('1 pago registrado')
+    expect(totales).not.toHaveTextContent('1 pagos registrados')
+  })
+
   test('mientras carga lo dice', async () => {
     const { manejador } = respuestaDemorada()
     conSesion({
