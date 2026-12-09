@@ -62,7 +62,7 @@ tiene esa seccion.
 | **0.5 URL del repositorio** | https://github.com/lisandroarguello/vaquita — publico |
 | **Programa** | LIDR AI4Devs — cohorte 2026/08 |
 | **Entrega** | Final |
-| **Rama de esta entrega** | `finalproject-la` |
+| **Rama de esta entrega** | `final-project-la` (el formato que pide la Leccion 1). La rama `finalproject-la` tiene exactamente el mismo contenido: es la que quedo conectada a Railway y de la que sale el deploy |
 | **Dominio** | Fintech / gastos compartidos |
 
 ---
@@ -1632,8 +1632,42 @@ este proyecto**.
 
 Las otras cinco cuentas del grupo de prueba son `javier@`, `sol@`, `tomas@`,
 `lucia@` y `nico@vaquita.example`, con la misma contrasena. Ana es la
-administradora del grupo **Viaje a Bariloche**, que llega con cinco gastos
-cargados y los saldos sin cerrar: el cierre se pide desde la pantalla del grupo.
+administradora del grupo **Viaje a Bariloche**, que llega con **cinco gastos
+cargados, uno de ellos anulado** —por eso la pantalla cuenta cuatro: el anulado
+sigue en el historial y no mueve un centavo— y los saldos sin cerrar.
+
+### El recorrido de cinco minutos
+
+Si hay tiempo para una sola cosa, que sea la 3: es el nucleo del producto.
+
+1. **Entrar** con `ana@vaquita.example`. Cae en **Tus grupos**, con el saldo de
+   cada uno.
+2. **Abrir "Viaje a Bariloche"**. Arriba, los totales; abajo, el saldo de cada
+   integrante con el signo **en palabras** y no solo en color.
+3. **"Ver cómo cierra"**. Es el plan minimo de transferencias, y dice cuantas se
+   ahorran contra hacerlo de a pares. Cada una trae el alias de cobro listo para
+   copiar, y **Tomas no tiene alias a proposito**: la transferencia se muestra
+   igual, avisando que falta, en vez de esconder una deuda que existe.
+4. **"Cargar un gasto"**. Los tres modos de division —partes iguales, montos
+   exactos, porcentajes— con la cuenta en vivo: el boton no deja enviar mientras
+   falte o sobre plata, y dice **cuanto**. Si el grupo ya repartio algo parecido,
+   arriba del reparto aparece la sugerencia de ING-5 diciendo **en cuantos gastos
+   se basa**; se ofrece, no se aplica.
+5. **"Pegar un mensaje o una foto"**. Pegar, por ejemplo:
+   `Compraste en DON JULIO por $ 128.400,00 el 05/12/2026`. El modelo devuelve
+   un **borrador** —descripcion, monto y fecha, cada uno con su confianza— que se
+   revisa mas abajo en la misma pantalla antes de volverse un gasto. Un campo que
+   vino con confianza baja no se puede dar por bueno sin confirmarlo. "Seguir con
+   el gasto" lleva al formulario del punto 4: **esta pantalla no crea el gasto**,
+   porque el reparto se decide en un solo lugar.
+   Si se pega un CBU o un alias, no sale de la aplicacion: la pantalla avisa que
+   clase de dato se saco, nunca el dato (ING-7). Con una **foto** eso no se puede
+   hacer, y se avisa **antes** de mandarla.
+
+**Dos cosas que conviene mirar aunque no se note que estan:** el plan de cierre
+se recalcula al marcar una transferencia como hecha, y la pantalla del grupo
+nunca muestra saldos si no suman cero — en vez de eso avisa que algo esta mal.
+Un numero que no cierra es peor que no tener numero.
 
 No es un secreto que se filtra: son seis cuentas con datos generados en una base
 descartable, creadas por `database/seeders/grupo_de_prueba_seeder.ts`, y la
