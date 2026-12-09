@@ -144,7 +144,7 @@ y el contador que dice cuantas se ahorraron.
 > en el momento en que el test pasa por esa pantalla, no un montaje. El video del
 > recorrido sale de la misma corrida y queda como artefacto del CI.
 
-Seis pantallas, y ninguna mas:
+Siete pantallas, y ninguna mas:
 
 1. **Entrar** y **Registro**. Un solo mensaje para "mail que no existe" y
    "contraseña mal": el backend no los distingue a proposito, y la pantalla no
@@ -231,11 +231,12 @@ Decisiones:
 - **Invariante**: la suma de las partes de un gasto es exactamente igual al monto
   del gasto. Se verifica en el dominio, antes de persistir.
 
-### 3.3 Y uno a medio construir: la ingesta
+### 3.3 El tercer nucleo: la ingesta
 
-El tercer nucleo es la extraccion de un gasto desde texto con un LLM. **El
-modulo esta construido y testeado; lo que no esta verificado es el modelo.** La
-distincion no es un tecnicismo, asi que va completa:
+La extraccion de un gasto desde un texto pegado o la foto de un ticket, con un
+LLM. **El modulo esta construido, testeado y andando en el deploy; lo que no se
+puede verificar de una vez y para siempre es el modelo**, porque lo que acierta
+hoy puede fallar manana. La distincion no es un tecnicismo, asi que va completa:
 
 `app/ingesta/` es una tuberia de cinco pasos con el proveedor **inyectado**:
 
@@ -259,11 +260,13 @@ monto baja a `baja` aunque el modelo haya dicho `alta`. Solo baja, nunca sube: e
 que leyo el texto completo fue el modelo. Y se compara contra el texto
 **filtrado**, el que el modelo vio, no contra el original.
 
-**Lo que esta medido:** 84 tests, con proveedor falso, sobre el filtro (incluidos
+**Lo que esta medido:** 116 tests, con proveedor falso, sobre el filtro (incluidos
 los falsos positivos que no se pueden enmascarar), el esquema contra JSON hostil
 —markdown alrededor, truncado, monto como texto, monto con decimales, confianza
 faltante, fecha que no existe—, los siete motivos de degradacion, la regla de
-confianza y los diez mensajes bancarios de ING-2. Y 28 mutantes, todos acusados,
+confianza y los diez mensajes bancarios de ING-2. Y mutantes en cada pieza, todos
+acusados —28 sobre la tuberia de texto y el filtro, 6 sobre la regla de
+confianza, 12 sobre la de imagen y 14 sobre la sugerencia—,
 entre ellos el que mueve el filtro de antes a despues de la llamada —el que
 distingue "filtra" de "filtra **antes de que el dato viaje**", que es el ticket
 entero— y el que deja la regla de confianza escrita pero sin enchufar.
@@ -549,8 +552,9 @@ Es tambien donde va la mayor densidad de tests.
 **La frontera de la ingesta se dibujo antes de construirla, y aguanto.** Recibe
 texto y devuelve un borrador validado, sin que el resto del sistema sepa que
 existe un LLM: el endpoint de gastos no cambio ni una linea cuando la ingesta
-entro, y donde no hay clave de API —hoy, el deploy— el producto funciona igual. Esa es la
-prueba de que la frontera estaba bien puesta y no es una capa de adorno.
+entro, y donde no hay clave de API el producto funciona igual —asi vivio el
+deploy hasta el 9-dic—. Esa es la prueba de que la frontera estaba bien puesta y
+no es una capa de adorno.
 
 **Los saldos se calculan, no se almacenan.** Un saldo materializado es una fuente
 de verdad duplicada que se desincroniza. Con grupos de hasta 15 personas y gastos
@@ -597,7 +601,8 @@ vaquita/
 ├─ backend/                   AdonisJS 6.21
 │  ├─ app/
 │  │  ├─ controllers/         Orquestan la peticion: reciben, delegan, responden
-│  │  ├─ domain/              Money, Reparto, Minimizador, Verificador. Puro
+│  │  ├─ domain/              Money, Reparto, Minimizador, Verificador, Sugerencia. Puro
+│  │  ├─ ingesta/             La tuberia del LLM, con el proveedor inyectado
 │  │  ├─ repositories/        Acceso a datos con `db.rawQuery`
 │  │  ├─ validators/          VineJS. Forma de los datos de entrada
 │  │  ├─ middleware/          Sesion y pertenencia al grupo
@@ -610,14 +615,15 @@ vaquita/
 │  ├─ scripts/correr-suite.sh El veredicto se lee de la salida, no del exit code
 │  ├─ start/routes.ts         Que URL responde a que accion
 │  └─ tests/                  Japa: unit, database, functional
-├─ e2e/                       Playwright: el recorrido completo por navegador
-│  ├─ tests/recorrido.spec.ts El unico caso, de registrarse a cerrar la vaquita
+├─ e2e/                       Playwright: el navegador de verdad
+│  ├─ tests/recorrido.spec.ts El recorrido, de registrarse a cerrar la vaquita
+│  ├─ tests/responsive.spec.ts y accesibilidad.spec.ts: FE-7 y FE-8, medidos
 │  └─ scripts/correr-e2e.sh   Construye, levanta y decide el veredicto
 ├─ docs/capturas/             Las imagenes de 1.3, sacadas por ese recorrido
 └─ frontend/                  React 19 + Vite
    ├─ src/api/                Un modulo por recurso; los nombres crudos del HTTP
    ├─ src/auth/               Token en memoria + localStorage, y el gate de sesion
-   ├─ src/paginas/            Las cinco pantallas de 2.1
+   ├─ src/paginas/            Las siete pantallas de 2.1
    ├─ src/rutas/              Ruta protegida y cascara con el encabezado
    ├─ scripts/correr-tests.sh El mismo criterio de veredicto que el backend
    └─ tests/                  Vitest + Testing Library sobre jsdom
@@ -625,8 +631,8 @@ vaquita/
 
 **Lo que no esta:** `app/transformers/` (la forma de la respuesta se arma en el
 controlador, que para este tamaño es un archivo menos y no una capa perdida),
-`ingest/` (la ingesta no se construyo) y `src/components/ui/` de shadcn, que no
-se instalo.
+y `src/components/ui/` de shadcn, que no se instalo. La ingesta, que en las
+entregas anteriores figuraba aca como no construida, es hoy `app/ingesta/`.
 
 La convencion de carpetas es la de AdonisJS, salvo por `app/domain/`, que no es
 una capa del framework.
@@ -688,9 +694,10 @@ medidas contra el servicio publicado:
   El mensaje hablaba de lenguajes no soportados, que no tiene nada que ver con
   la causa.
 
-(La ingesta no se construyo, asi que no hay subida de archivos ni object storage:
-quedo escrito en la seccion 10 que las imagenes irian ahi y no al disco de la
-API.)
+(No hay object storage aunque la ingesta por foto si se construyo: la imagen
+**no se guarda en ningun lado**. Viaja al modelo en el cuerpo del pedido y se
+descarta. La seccion 10 habia previsto almacenarla; no guardarla resulto ser
+mas simple y mas seguro que guardarla y despues acordarse de borrarla.)
 
 ### 5.6 Seguridad
 
@@ -707,26 +714,33 @@ argumentado en la seccion 8.
 Solo es visible para los integrantes del grupo, y solo dentro del plan de cierre
 donde hace falta.
 
-**Las imagenes de ticket se borran** — era la regla para la ingesta, que no se
-construyo: no hay subida de archivos en el sistema, asi que hoy no hay ninguna
-imagen que guardar. El criterio queda escrito en la seccion 8 porque es la regla
-con la que se construiria.
+**Las imagenes de ticket se borran**: se cumple **por construccion**, que es mas
+fuerte que cumplirlo acordandose. La foto no se escribe en disco ni en un bucket;
+llega en el cuerpo del pedido, va al modelo y se descarta con la respuesta. No
+hay nada que borrar porque no hay nada guardado.
 
 **Ningun secreto en el repositorio.** `.env.example` lista las variables
 requeridas, vacias. Los datos de desarrollo son generados.
 
 Lo que **no** esta resuelto: no hay limite de tasa en ningun endpoint, y los
 tokens de sesion no expiran solos —se revocan al salir—. Las dos cosas son
-pendientes reales de esta version, no decisiones; el limite de tasa importaba
-sobre todo para los endpoints de ingesta, que son los caros y no existen.
+pendientes reales de esta version, no decisiones.
+
+Y el limite de tasa dejo de ser teorico el 9-dic, cuando la clave del modelo
+entro en el deploy: **los dos endpoints de ingesta cuestan plata por llamada, y
+las credenciales de demo de este README son publicas**. No hay tope por usuario
+ni por grupo. Es un riesgo aceptado a sabiendas para que la ingesta se pueda
+demostrar, acotado por el saldo prepago de la cuenta y reversible sacando la
+variable de entorno (10.1). Si esto fuera una aplicacion de verdad, el limite de
+tasa seria la primera linea del backlog y no la ultima.
 
 ### 5.7 Tests
 
-> Plantilla oficial 2.6. **578 tests** hoy: 250 unitarios (166 de dominio y 84
-> de la ingesta), 51 de esquema, 108 de extremo a extremo, 146 del frontend y 23
-> en navegador (el recorrido completo, los siete anchos de FE-7 y las reglas AA
-> de FE-8 sobre siete pantallas, mas el borrador con campos dudosos). Corren en
-> CI en cada push.
+> Plantilla oficial 2.6. **659 tests** hoy, medidos el 9-dic-2026: 298 unitarios
+> (176 de dominio puro, 116 de la ingesta y 6 de conexion), 54 de esquema, 123
+> funcionales, 160 del frontend y 24 en navegador (el recorrido completo, los
+> siete anchos de FE-7 y las reglas AA de FE-8 sobre siete pantallas, mas el
+> borrador con campos dudosos). Corren en CI en cada push.
 >
 > Y **lo que no corre en CI, informado como salteado y no como verde**: el test
 > de contrato contra la API del modelo (`ingesta_contrato.spec.ts`), que necesita
@@ -735,7 +749,7 @@ sobre todo para los endpoints de ingesta, que son los caros y no existen.
 >
 > Dos de los tests de extremo a extremo son el espejo de eso: afirman que **sin**
 > clave el endpoint degrada con `motivo: "sin_proveedor"`, asi que se saltean
-> cuando hay una configurada en local. Son 578 pasando y 1 salteado en CI, y 576
+> cuando hay una configurada en local. Son 661 pasando y 1 salteado en CI, y 659
 > pasando y 3 salteados en una maquina con clave. Un test que afirma lo contrario
 > de lo que la maquina tiene configurado no puede pasar: lo honesto es saltearlo y
 > decir que se salteo.
@@ -787,7 +801,9 @@ nada y parece cubrirlo todo.
 
 ## 6. Modelo de datos
 
-**Siete tablas, y una sin usar.** `INVITATIONS` existe en el esquema desde la
+**Siete tablas de dominio, y una sin usar** —mas `auth_access_tokens`, que la
+crea `@adonisjs/auth` y no se dibuja aca porque no es del dominio—.
+`INVITATIONS` existe en el esquema desde la
 primera migracion y **ningun endpoint la toca**: las invitaciones por token son
 backlog (API-3). Se deja la tabla porque quitarla y volver a ponerla es una
 migracion de ida y vuelta sin ganancia, pero el lector tiene que saber que ahi
@@ -930,10 +946,12 @@ El cliente usa esa distincion para decidir donde mostrarlo.
 
 ### Endpoints
 
-**Los que existen, y nada mas.** Las invitaciones por token (API-3) y los dos de
-borradores de ingesta estaban en esta tabla en las entregas anteriores; estan en
-la seccion 10 como backlog. Una tabla de API es un contrato: una fila que no
-responde es peor que una fila que falta.
+**Los que existen, y nada mas.** Una tabla de API es un contrato: una fila que no
+responde es peor que una fila que falta. Las invitaciones por token (API-3)
+siguen afuera por eso, en la seccion 10 como backlog. Los dos de borradores
+estuvieron afuera por la misma razon hasta que se construyeron, y los tres de
+ingesta —`/drafts/text`, `/drafts/image` y la sugerencia de reparto— estan en
+la tabla porque responden, hoy, en el deploy.
 
 | Metodo | Ruta | Que hace |
 |---|---|---|
@@ -1230,14 +1248,17 @@ su banco, con el alias que Vaquita le pone a un clic de distancia.
 Si el producto creciera, el paso siguiente no seria tomar custodia sino integrar un
 iniciador de pagos (open banking) que deja la custodia en el banco.
 
-### Privacidad de los datos de ingesta (de lo que se construiria)
+### Privacidad de los datos de ingesta
 
-Un ticket de supermercado y un mensaje del banco son datos sensibles. Por eso:
+Un ticket de supermercado y un mensaje del banco son datos sensibles. Lo que se
+decidio al diseñarla, y como quedo al construirla:
 
-- Las imagenes viven solo mientras el borrador esta abierto. Se borran al confirmar o descartar.
-- Al proveedor del LLM se le manda el contenido del ticket, no la identidad del usuario ni el nombre del grupo.
-- Nunca se envia un numero de cuenta, CBU o tarjeta al modelo. Si la extraccion detecta un patron asi, lo descarta antes de persistir el borrador.
-- El `payout_alias` es un dato que el usuario carga voluntariamente y solo lo ven los integrantes de su grupo.
+| Lo decidido | Como quedo |
+|---|---|
+| Las imagenes viven solo mientras el borrador esta abierto, y se borran al confirmar o descartar | **Mas fuerte**: no se guardan nunca. Viajan al modelo y se descartan con la respuesta, asi que no hay borrado que pueda olvidarse (ING-3) |
+| Al proveedor del LLM se le manda el contenido, no la identidad del usuario ni el nombre del grupo | Se cumple: la tuberia recibe texto o bytes, y no tiene acceso a la sesion ni al grupo |
+| Nunca se envia un numero de cuenta, CBU o tarjeta al modelo | Se cumple para el texto, con CBU/CVU, tarjeta por Luhn y alias enmascarados **antes** de la llamada (ING-7). **Para una foto no se puede**: no hay forma de tapar un dato en pixeles sin leerlos primero, asi que la respuesta lo declara con `entrada_filtrada: false` y la pantalla lo avisa **antes** de mandar, no despues |
+| El `payout_alias` lo carga cada uno y solo lo ven los integrantes de su grupo | Se cumple |
 
 ### Lo que queda explicitamente afuera del MVP
 
@@ -1251,7 +1272,7 @@ contable, grupos de mas de 15 personas, app movil nativa, e integracion bancaria
 | Capa | Eleccion | Por que |
 |---|---|---|
 | Backend | Node 24 + AdonisJS 6.18 (TypeScript) | Baterias incluidas: routing, ORM, validacion y auth ya resueltos. No gasto tiempo del proyecto en cablear infraestructura |
-| Acceso a datos | Lucid (el ORM de Adonis) | Migraciones versionadas en codigo. El esquema nunca se edita a mano |
+| Acceso a datos | Lucid, **pero no como ORM**: migraciones y `db.rawQuery` | Las migraciones versionadas en codigo valen el paquete entero; los modelos no se usan. Cada repositorio de `app/repositories/` escribe su SQL, porque las consultas que importan —saldos, reparto, historial— son agregaciones que un ORM esconde y despues hay que adivinar. El unico modelo que existe es `app/models/user.ts`, y existe solo porque `@adonisjs/auth` necesita un `BaseModel` del que agarrarse |
 | Validacion de entrada | VineJS (el validador de Adonis) | Define la forma de los datos de entrada en la frontera HTTP, donde corresponde |
 | Base de datos | PostgreSQL | Restricciones y triggers de verdad; es donde viven las invariantes de dinero |
 | Frontend | React 19 + TypeScript + Vite | Arranque instantaneo en desarrollo; el estandar de facto desde que Create React App quedo descontinuado |
@@ -1400,7 +1421,7 @@ los estados, verificados por tests, y el estilo encima. Cuando llego el momento
 de aplicarlo, Tailwind y shadcn/ui **quedaron afuera** y entro una sola hoja de
 CSS plano. El motivo es medible: el marcado ya es semantico —`main`, `header`,
 `label`+`input`, `role="alert"`—, asi que casi todo se alcanza con selectores de
-elemento **sin tocar el JSX**, y hay 146 tests de frontend y 24 de navegador que
+elemento **sin tocar el JSX**, y hay 160 tests de frontend y 24 de navegador que
 buscan por etiqueta y por rol. Migrar a clases de utilidad dos dias antes de
 entregar era la forma mas facil de romper lo unico que estaba verde. Los tokens
 de la hoja son los que irian a la config de Tailwind el dia que se quiera.
@@ -1419,12 +1440,14 @@ Agrupados por capa. Cada uno es una unidad entregable y verificable, y el ✅
 significa **hecho y con tests**, no "casi".
 
 Esta seccion es tambien donde vive lo que no esta terminado, con su diseño
-completo: **el nucleo de la ingesta, que si esta construido pero no se puede
-demostrar** (10.1), las invitaciones por token y las pantallas que faltan
-(editar un gasto, el listado del historial). Un backlog con tickets pendientes
-es el estado normal de un proyecto; lo que baja puntos es una seccion que
-describa como funcion algo que no responde, y por eso nada de lo de aca aparece
-en las secciones 1 a 4.
+completo: las invitaciones por token (API-3) y las dos pantallas que faltan
+—editar o anular un gasto, y el listado del historial—, que existen en la API y
+no tienen interfaz. Un backlog con tickets pendientes es el estado normal de un
+proyecto; lo que baja puntos es una seccion que describa como funcion algo que no
+responde.
+
+La ingesta estuvo aca abajo por esa misma regla, construida y sin poder
+demostrarse, hasta el 9-dic-2026: lo que costo sacarla de aca esta en 10.1.
 
 ### Dominio (sin dependencias de infraestructura)
 
@@ -1621,7 +1644,7 @@ transferencia.
 
 > Clonar, copiar `.env.example` a `.env` y correr los comandos de abajo alcanza
 > para tener el sistema entero andando con datos de prueba: la base, la API y las
-> cinco pantallas. El recorrido completo —crear el grupo, sumar gente, cargar
+> siete pantallas. El recorrido completo —crear el grupo, sumar gente, cargar
 > gastos con los tres modos, ver los saldos y cerrar— se puede hacer desde el
 > navegador; la semilla, ademas, deja un grupo de seis ya armado.
 
@@ -1676,7 +1699,10 @@ el que importa:
 1. La base en Neon, y su `DATABASE_URL` copiada al panel del servicio.
 2. En el servicio: `APP_KEY` generada aparte (`node ace generate:key`, **no** la
    del `.env.example`), `NODE_ENV=production`, `HOST=0.0.0.0`, `TZ=UTC`,
-   `LOG_LEVEL=info` y `SEED_PASSWORD` con la contrasena que el README publica.
+   `LOG_LEVEL=info`, `SEED_PASSWORD` con la contrasena que el README publica, y
+   `ANTHROPIC_API_KEY` **si se quiere la ingesta andando**: sin ella el endpoint
+   degrada con `motivo: "sin_proveedor"` y el resto del sistema funciona igual
+   (lo que eso cuesta esta en 10.1).
    El `PORT` lo inyecta la plataforma: no se fija a mano.
 3. El build sale de `railway.json`, que usa el `Dockerfile` de la raiz y corre
    `node ace migration:run --force` **antes** de arrancar, no en el arranque. El
@@ -1707,13 +1733,13 @@ Los conjuntos de pruebas:
 
 ```bash
 cd backend
-bash scripts/correr-suite.sh unit        # 166, dominio puro, sin base
-bash scripts/correr-suite.sh database    # 49, el esquema contra Postgres
-bash scripts/correr-suite.sh functional  # 103, de la ruta HTTP a la base y de vuelta
+bash scripts/correr-suite.sh unit        # 298, dominio e ingesta, sin base
+bash scripts/correr-suite.sh database    # 54, el esquema contra Postgres
+bash scripts/correr-suite.sh functional  # 123, de la ruta HTTP a la base y de vuelta
 cd ../frontend
-bash scripts/correr-tests.sh             # 132, las pantallas sobre jsdom
+bash scripts/correr-tests.sh             # 160, las pantallas sobre jsdom
 cd ../e2e
-bash scripts/correr-e2e.sh               # 1, el recorrido entero por navegador
+bash scripts/correr-e2e.sh               # 24, el recorrido y las medidas de pantalla
 ```
 
 Los envoltorios existen porque el veredicto se lee de la salida y no del codigo
