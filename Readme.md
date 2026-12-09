@@ -104,12 +104,13 @@ hechas. Esa decision es deliberada y esta justificada en la seccion 8.
 
 ### Que todavia no hace
 
-Esta version carga los gastos **a mano**. La ingesta automatica —pegar el mensaje
-del banco o la foto de un ticket y que un modelo extraiga el monto— esta diseñada
-y no implementada: vive en la seccion 10 como backlog, con su contrato y sus
-riesgos, y no en ninguna de las secciones que describen lo que el sistema hace
-hoy. Tampoco hay invitaciones por enlace: a un grupo se suma gente por mail,
-desde la API.
+Los gastos se pueden cargar **a mano o pegando el mensaje del banco o la foto
+del ticket**: la ingesta automatica se construyo entre el 3 y el 9 de diciembre
+y esta funcionando en el deploy (HU-3, y el detalle en 10.1). Lo que el modelo
+lee es siempre un **borrador que se revisa**, nunca un gasto cargado solo.
+
+Lo que no hay: invitaciones por enlace —a un grupo se suma gente por mail—, ni
+pantalla para editar o anular un gasto, aunque las dos cosas existen en la API.
 
 ---
 
@@ -153,8 +154,13 @@ Seis pantallas, y ninguna mas:
 3. **El grupo**, con los saldos de cada integrante. El signo va en palabras —"te
    deben", "debes", "estas en cero"— y no solo en el color. Si sos administrador,
    desde aca sumas gente por mail.
-4. **Cargar un gasto**, con los tres modos de division y la cuenta en vivo.
-5. **El cierre**: el plan minimo de transferencias, cada una con el alias de
+4. **Cargar un gasto**, con los tres modos de division y la cuenta en vivo. Si
+   el grupo ya tiene historia, ofrece —sin aplicarlo— el reparto que viene
+   usando para esa clase de gasto, diciendo en cuantos gastos se basa (ING-5).
+5. **Pegar un mensaje o una foto**: el banco, la billetera o el ticket entran
+   por ahi, y lo que el modelo leyo se revisa **antes** de volverse un gasto.
+   Lo que vino con confianza baja no se puede dar por bueno sin confirmarlo.
+6. **El cierre**: el plan minimo de transferencias, cada una con el alias de
    cobro listo para copiar, el contador de las que se ahorran y el boton para
    marcarlas como hechas.
 
@@ -282,23 +288,33 @@ Dos cosas que esa corrida dejo a la vista, y que no estaban previstas:
   lo que existe, y ahora esta visto contra una respuesta real.
 
 **Lo que sigue sin estar medido:** que el modelo acierte manana. Una grabacion es
-una foto; el que mide al modelo es el test de contrato, que corre a mano. Y la
-clave esta **solo en local**: en el deploy no hay variable de entorno, asi que
-ahi el endpoint sigue degradando con `motivo: "sin_proveedor"`. Por eso la ingesta
-**no figura en las secciones 1 y 4**: la regla de este Readme es que ahi solo va
-lo que se puede demostrar en el deploy, y para eso falta una sola cosa: **la
-clave como variable en Railway**. La pantalla de revision ya esta, con los dos
-caminos —texto pegado y foto del ticket—. El estado ticket por
-ticket esta en 10.1.
+una foto; el que mide al modelo es el test de contrato, que corre a mano.
+
+**La clave quedo configurada en Railway el 9-dic-2026**, y con eso la ingesta
+**volvio a las secciones 2 y 4**: la regla de este Readme es que ahi solo va lo
+que se puede demostrar en el deploy. Verificado ese dia contra
+`https://vaquita-production.up.railway.app`, con las credenciales que este
+Readme publica: el mensaje de COTO devolvio `{"monto_cents":{"valor":1545000,
+"confianza":"alta"}}` con la fecha correcta y `degradado: false`, y un archivo
+que no es una imagen devolvio el `422` de ING-3 con su mensaje.
+
+**Lo que esa decision cuesta, dicho entero:** las credenciales de demo son
+publicas, asi que cualquiera que entre puede gastar del saldo prepago de la
+cuenta. No hay tope por usuario. Es una decision de quien paga —para que la
+correccion vea funcionar la ingesta— y se revierte sacando la variable, momento
+en el que el endpoint vuelve a degradar con `motivo: "sin_proveedor"` y la carga
+manual sigue andando igual. El estado ticket por ticket esta en 10.1.
 
 ---
 
 ## 4. Funcionalidades del MVP (historias de usuario)
 
-**Cuatro historias, y son las que estan construidas.** La quinta —cargar un gasto
-desde texto o desde la foto de un ticket— estaba aca en las entregas anteriores y
-se movio a la seccion 10: esta diseñada y no implementada, y una historia de
-usuario en esta seccion significa que el recorrido se puede hacer hoy.
+**Cinco historias, y son las que estan construidas.** La de la ingesta (HU-3)
+estuvo fuera de esta seccion en las entregas anteriores, cuando estaba diseñada
+y no implementada: la regla de este Readme es que una historia aca significa que
+el recorrido **se puede hacer hoy en el deploy**. Volvio el 9-dic-2026, cuando
+la clave quedo configurada en Railway y la extraccion se verifico contra la URL
+publicada (la verificacion esta al pie de HU-3).
 
 Donde un criterio se cumple por API pero todavia no tiene pantalla, lo dice.
 
@@ -353,8 +369,41 @@ Donde un criterio se cumple por API pero todavia no tiene pantalla, lo dice.
 1. Dado un grupo de 3, cuando cargo $100 en partes iguales, entonces las partes son $33,34 / $33,33 / $33,33 y suman exactamente $100.
 2. Dado el modo montos exactos, cuando la suma de las partes no coincide con el total, entonces el sistema rechaza el gasto indicando la diferencia.
 3. Dado el modo porcentajes, cuando los porcentajes no suman 100, entonces el sistema lo rechaza indicando el faltante o sobrante.
-4. Dado un gasto cargado, cuando lo edito, entonces los saldos del grupo se recalculan. **Por API** (`PATCH /expenses/{eid}`): no hay pantalla de edicion.
+4. Dado un grupo que ya viene repartiendo la nafta entre dos, cuando cargo otra nafta, entonces la pantalla **ofrece** ese reparto diciendo en cuantos gastos se basa, y no lo aplica sola (ING-5). **Verificado contra el deploy el 9-dic-2026.**
+5. Dado un gasto cargado, cuando lo edito, entonces los saldos del grupo se recalculan. **Por API** (`PATCH /expenses/{eid}`): no hay pantalla de edicion.
 5. Dado un gasto anulado, cuando consulto los saldos, entonces ese gasto no influye, pero sigue visible en el historial marcado como anulado. **Por API** (`DELETE` pasa a `voided`, no borra).
+
+---
+
+### HU-3 — Cargar un gasto desde un mensaje o la foto de un ticket
+
+> **Como** integrante que acaba de pagar
+> **quiero** pegar el mensaje del banco o la foto del ticket
+> **para** no tener que tipear el monto, la fecha y el detalle a mano.
+
+**Reglas de negocio**
+
+- Lo que el modelo devuelve **es un borrador, no un gasto**. El gasto lo crea el
+  `POST /expenses` de siempre, con sus validaciones y las invariantes de la base.
+  Nada de lo que contesta el modelo se persiste sin pasar por ahi.
+- Cada campo viene con su **confianza**, y lo que llego en `baja` no se puede dar
+  por bueno sin confirmarlo campo por campo. Cuando no hay nada en baja no se
+  pide nada: una confirmacion que aparece siempre se tilda sin leer.
+- **Los datos sensibles se enmascaran antes de salir**: CBU/CVU, tarjeta
+  (validada por Luhn) y alias. A una **foto** no se le puede aplicar ese filtro,
+  y eso se avisa **antes** de mandarla, no despues.
+- Si el modelo falla, tarda o no esta configurado, la respuesta es **200
+  degradada** con un motivo, y el camino manual queda a la vista. Que un tercero
+  no conteste no puede dejar a nadie sin poder cargar su gasto.
+
+**Criterios de aceptacion**
+
+1. Dado el mensaje "Compraste en COTO CICSA por $ 15.450,00 el 28/11/2026", cuando lo pego y pido leerlo, entonces obtengo descripcion, monto en centavos (1545000) y fecha, cada uno con su confianza. **Verificado contra el deploy el 9-dic-2026**, no solo en local.
+2. Dado un monto que el modelo dedujo y no esta textualmente en el texto, cuando reviso el borrador, entonces el monto figura en confianza `baja` aunque el modelo haya dicho `alta` — la regla es deterministica y no le pregunta al modelo.
+3. Dado un texto con un CBU o un alias, cuando lo envio, entonces el dato no sale de la aplicacion y la pantalla avisa **que clase** de dato se saco, nunca el dato.
+4. Dado un archivo que no es una imagen que el modelo pueda leer, cuando lo mando, entonces recibo un `422` que dice cual de los cuatro problemas tiene —y el rechazo pasa **antes** de llamar al modelo, asi que no se paga esa llamada. **Verificado contra el deploy el 9-dic-2026.**
+5. Dado que la lectura falla o tarda mas de 15 segundos, cuando pido leer, entonces la respuesta sigue siendo 200, dice por que no se pudo, y ofrece cargarlo a mano.
+6. Dado un borrador revisado, cuando sigo, entonces llego al formulario de gasto con los valores cargados: esta pantalla **no** crea el gasto, porque el reparto se decide en un solo lugar.
 
 ---
 
@@ -1209,7 +1258,7 @@ contable, grupos de mas de 15 personas, app movil nativa, e integracion bancaria
 | Estilos | CSS plano, un solo archivo (`frontend/src/estilos.css`) | Tailwind y shadcn/ui estaban elegidos y **no se usaron**: el marcado ya es semantico, asi que los selectores de elemento alcanzan sin tocar el JSX ni los tests que buscan por rol. El motivo completo, fechado, mas abajo y en la cabecera del archivo |
 | Validacion de la salida del LLM | Zod — **en uso** (`app/ingesta/esquema_borrador.ts`) | VineJS valida la frontera HTTP y lanza, que es lo correcto ahi; esto parsea JSON que escribio un modelo y necesita un `safeParse` inspeccionable para poder degradar en vez de tirar un 500 |
 | Tests | Japa (el runner de Adonis) | Integracion y E2E sobre la app. El dominio es codigo puro: no depende del runner |
-| LLM | Anthropic `claude-sonnet-5-5` (`app/ingesta/proveedor_anthropic.ts`), **con clave en local, sin clave en el deploy** | Proveedor inyectado. La extraccion contra el modelo de verdad **esta verificada**: los diez mensajes de ING-2 y el test de contrato corrieron contra la API el 3-dic-2026, y las fixtures son grabadas. Sin `ANTHROPIC_API_KEY` —el caso del deploy— el endpoint degrada con `motivo: "sin_proveedor"` y la carga manual sigue andando: ver 10.1 |
+| LLM | Anthropic `claude-sonnet-5-5` (`app/ingesta/proveedor_anthropic.ts`), **con clave en local y en el deploy desde el 9-dic-2026** | Proveedor inyectado. La extraccion contra el modelo de verdad **esta verificada**: los diez mensajes de ING-2 y el test de contrato corrieron contra la API el 3-dic-2026, y las fixtures son grabadas. Sin `ANTHROPIC_API_KEY` el endpoint degrada con `motivo: "sin_proveedor"` y la carga manual sigue andando; esa era la situacion del deploy hasta el 9-dic y hoy es la red para cuando se saque la variable: ver 10.1 |
 | Despliegue | Contenedor + Postgres gestionado (Neon) | Una imagen con el frontend adentro: un solo servicio, cero CORS. El CI la construye y la arranca en cada push |
 
 **Por que este stack y no otro.** Es el mismo que usa FlowSync, el proyecto sobre
@@ -1411,16 +1460,17 @@ en las secciones 1 a 4.
 | **API-7** ✅ | `POST /groups/{id}/payments` | Marcar transferencia como hecha; recalcula saldos; 409 ante el pago repetido, con salida explicita |
 | **API-8** ✅ | Autorizacion por pertenencia al grupo | Un no integrante recibe 404, no 403 (no filtra existencia) |
 
-### Ingesta — **nada de esto esta implementado**
+### Ingesta — **construida, y funcionando en el deploy desde el 9-dic-2026**
 
-Era el tercer nucleo del proyecto y es lo primero que se cayo del alcance. Queda
-aca entero, con su diseño, porque el diseño es lo que se construiria y porque
-decidir **no** hacerlo tambien es una decision de alcance; no queda en ninguna
-seccion que describa lo que el sistema hace hoy.
+Era el tercer nucleo del proyecto y fue lo primero que se cayo del alcance; se
+construyo despues, entre el 3 y el 9 de diciembre. La historia de usuario vive
+ahora en la seccion 4 (HU-3), que es donde van las que se pueden hacer hoy.
 
-La historia de usuario, tal como estaba especificada:
+Queda aca **la especificacion original**, sin tocar, por dos motivos: muestra
+que se diseño antes de construir, y deja ver las dos cosas donde lo construido
+**no** coincide con lo especificado, que estan dichas debajo de los criterios.
 
-#### HU-3 (backlog) — Cargar un gasto desde texto o desde la foto de un ticket
+#### HU-3 (como estaba especificada) — Cargar un gasto desde texto o desde la foto de un ticket
 
 > **Como** integrante que acaba de pagar algo
 > **quiero** pegar el mensaje del banco o sacarle una foto al ticket
@@ -1444,6 +1494,18 @@ La historia de usuario, tal como estaba especificada:
 4. Dado que el servicio de extraccion no responde, cuando subo un ticket, entonces veo un aviso claro y el formulario manual vacio y utilizable.
 5. Dado un borrador, cuando lo descarto, entonces la imagen asociada se elimina y no queda ningun gasto creado.
 
+**Donde lo construido no coincide con esto, y por que:**
+
+- El criterio 3 dice "resaltado". Lo construido **ademas** no deja seguir hasta
+  confirmar campo por campo: un resaltado se ignora, y el riesgo de esta
+  pantalla no es que el modelo se equivoque —se va a equivocar— sino que nadie
+  lo mire. La contracara tambien esta construida: cuando no hay nada en baja no
+  se pide nada, porque una confirmacion que aparece siempre se tilda sin leer.
+- El criterio 5 habla de borrar la imagen al descartar el borrador. **No hay
+  nada que borrar**: la foto no se guarda en ningun lado, viaja al modelo y se
+  descarta. El criterio se cumple por construccion, que es mas fuerte que
+  cumplirlo acordandose.
+
 ---
 
 Y los tickets:
@@ -1458,10 +1520,12 @@ Y los tickets:
 | **ING-6** ✅ | Degradacion ante fallo o timeout | Espera maxima de 15 s por carrera y no por confianza en el proveedor; **siete** motivos distintos, entre ellos `sin_datos` —el modelo leyo el texto y dijo que no hay un gasto—, que es distinto de "contesto algo roto" y se arreglo el 3-dic despues de verlo en vivo; **siempre 200**. `extraerBorrador` no lanza, y hay un test dedicado a esa afirmacion porque el controlador la da por cierta |
 | **ING-7** ✅ | Filtro de datos sensibles | CBU/CVU (22 digitos), tarjeta (validada por **Luhn**) y alias detras de su palabra clave. Corre **dos veces, y la primera antes de llamar al modelo**; 15 tests, la mitad de ellos de lo que no se puede enmascarar |
 
-#### 10.1 Por que la ingesta no esta en las secciones 1 a 4
+#### 10.1 La ingesta en el deploy: que costo ponerla ahi
 
-Porque **no se puede demostrar en el deploy**, y la regla de este Readme es que
-ahi solo va lo que se puede mostrar funcionando en 30 segundos.
+La regla de este Readme es que en las secciones 1 a 4 solo va lo que se puede
+mostrar funcionando en 30 segundos. Hasta el 9-dic la ingesta no cumplia esa
+regla —estaba construida y verificada en local, pero el deploy no tenia la
+clave— y por eso vivia aca abajo. Hoy la cumple.
 
 **La extraccion ya no es lo que falta.** El 3 de diciembre de 2026 se configuro
 una clave en local, el test de contrato
@@ -1469,25 +1533,26 @@ una clave en local, el test de contrato
 API, y los diez mensajes de ING-2 se volvieron a grabar: montos y fechas exactos
 en los diez. Eso esta medido y dicho en 3.3.
 
-Faltan dos cosas, y son las dos que hacen la diferencia entre una pieza y una
-funcion del producto:
+Faltaban dos cosas, y las dos estan:
 
-1. **La clave como variable de entorno en Railway.** En el deploy no esta, asi
-   que ahi el endpoint contesta 200 con `motivo: "sin_proveedor"` —que es el
-   comportamiento correcto de ING-6 y esta testeado— pero no extrae nada. No se
-   subio todavia porque las credenciales de demo de este Readme son publicas, y
-   con la clave puesta cualquiera que entre puede gastar del credito de la cuenta.
-   Es una decision de quien paga, no un olvido.
+1. ~~**La clave como variable de entorno en Railway**~~: **puesta el
+   9-dic-2026**. Hasta ese dia el deploy contestaba 200 con
+   `motivo: "sin_proveedor"` —el comportamiento correcto de ING-6, y testeado—
+   pero no extraia nada. No estaba por una razon que sigue siendo cierta: las
+   credenciales de demo de este Readme son publicas, y con la clave puesta
+   cualquiera que entre puede gastar del credito de la cuenta. Se subio igual
+   para que la correccion vea la ingesta funcionando, con el saldo acotado y
+   sabiendo que se revierte sacando la variable.
 2. ~~FE-5~~: **hecho el 3-dic, y la mitad de imagen el 7-dic**. La pantalla
    existe, se llega desde el grupo con "Pegar un mensaje o una foto", acepta
    las dos entradas, y un campo dudoso no se puede dar por bueno sin
    confirmarlo. Entrega los valores al formulario de FE-4 en vez de crear el
    gasto: el reparto se decide en un solo lugar.
 
-Asi que lo unico que falta para subirla es la variable. Mientras tanto figura
-como pieza, porque la regla de este Readme es lo que se puede **demostrar en el
-deploy**, y hoy ahi la pantalla contesta "La lectura automatica no esta
-disponible" —que es el comportamiento correcto, y no una demo—.
+Asi que ya no falta nada: la ingesta figura en las secciones 2 y 4 como el resto
+de lo que se puede demostrar. Si en algun momento se saca la variable, el deploy
+vuelve a contestar "La lectura automatica no esta disponible" —que es el
+comportamiento correcto y no una falla— y esta seccion vuelve a ser la verdad.
 
 ### Frontend
 
