@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import {
@@ -145,6 +145,28 @@ export function BorradorDesdeTexto() {
 
   const borrador = leido?.borrador ?? null
 
+  /**
+   * El borrador se dibuja **debajo** de los dos formularios, asi que en una
+   * pantalla normal nace fuera de la vista: sin esto, leer un mensaje se ve como
+   * que no paso nada. Lleva el foco en vez de solo hacer scroll, porque es lo
+   * unico que tambien sirve a quien navega con teclado o con lector de pantalla.
+   *
+   * Depende de `leido` y no de los campos: `leido` cambia cuando llega una
+   * respuesta, mientras que un efecto atado a lo que se escribe robaria el foco
+   * mientras la persona corrige el monto.
+   */
+  const encabezadoDeLoLeido = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    // La guarda es defensa y no logica: la seccion de abajo solo se dibuja con
+    // un borrador, asi que sin el la ref esta vacia y no hay a quien enfocar.
+    // Medido con un mutante que la afloja: sobrevive, y sobrevive por eso.
+    if (leido?.borrador == null) return
+    encabezadoDeLoLeido.current?.focus()
+    // En jsdom no existe, y no vale la pena simularlo: lo que se verifica es el
+    // foco, que es la parte que tambien es accesible.
+    encabezadoDeLoLeido.current?.scrollIntoView?.({ block: 'start' })
+  }, [leido])
+
   const dudosos = borrador === null ? [] : camposEnBaja(borrador)
   const faltaRevisar = dudosos.filter((campo) => !revisados.has(campo))
 
@@ -250,7 +272,12 @@ export function BorradorDesdeTexto() {
 
       {borrador !== null && (
         <section>
-          <h3>Lo que leímos</h3>
+          {/* `tabIndex={-1}` para que pueda recibir el foco por codigo sin
+              entrar en el orden de tabulacion, que es lo que corresponde a algo
+              que no es un control. */}
+          <h3 ref={encabezadoDeLoLeido} tabIndex={-1}>
+            Lo que leímos
+          </h3>
 
           {/* `entrada_filtrada` del backend, no "me acuerdo de que use la foto":
               quien sabe si el filtro corrio es el backend, y una pantalla que lo

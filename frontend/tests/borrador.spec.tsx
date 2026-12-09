@@ -147,6 +147,29 @@ describe('FE-5 | lo que el modelo leyo, antes de que sea un gasto', () => {
     expect(screen.getByDisplayValue('2026-11-28')).toBeInTheDocument()
   })
 
+  /**
+   * El borrador se dibuja debajo de los dos formularios, asi que en una pantalla
+   * normal queda fuera de la vista: sin llevar el foco, leer un mensaje se ve
+   * como que no paso nada. Y quien navega con lector de pantalla no tiene
+   * ninguna pista de que aparecio algo mas abajo.
+   */
+  test('al leer, el foco salta a lo que se leyo', async () => {
+    conSesion()
+    backend(TODO_SEGURO)
+    montar(<App />, { ruta: RUTA })
+
+    await pegarYLeer('Consumo en COTO por 15.450,00')
+
+    const encabezado = await screen.findByRole('heading', { name: /lo que leímos/i })
+    await waitFor(() => expect(encabezado).toHaveFocus())
+    // Y esto, que parece de implementacion y no lo es: **jsdom enfoca cualquier
+    // elemento**, tenga o no `tabindex`. Medido con un mutante: sacarle el
+    // atributo al h3 deja los tests en verde igual, y en un navegador de verdad
+    // el foco no se mueve. Sin esta linea, el test afirma menos de lo que
+    // parece afirmar.
+    expect(encabezado).toHaveAttribute('tabindex', '-1')
+  })
+
   test('manda el texto al endpoint con la sesion puesta', async () => {
     conSesion()
     const pedidos = backend(TODO_SEGURO)
