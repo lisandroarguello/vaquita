@@ -1,9 +1,15 @@
 # Prompts — Vaquita
 
-Registro de los prompts usados para producir la documentacion tecnica de la
-Entrega 1. El criterio del registro: no se transcribe cada mensaje, se registra
-**cada prompt que cambio el resultado**, junto con que devolvio y que hubo que
-corregir a mano.
+Registro de los prompts del proyecto, en tres partes: la documentacion tecnica
+(Entrega 1), la implementacion del dominio y el esquema (Entrega 2), y el
+producto terminado y desplegado (entrega final). El criterio del registro: no se
+transcribe cada mensaje, se registra **cada prompt que cambio el resultado**,
+junto con que devolvio y que hubo que corregir a mano.
+
+Si se lee de corrido se ve lo unico que hace falta entender de este documento:
+**los prompts se van achicando hasta desaparecer**, y lo que crece en su lugar
+son dos archivos de contexto permanente. La Parte III explica por que eso no es
+pereza sino el resultado buscado.
 
 ---
 
@@ -17,12 +23,13 @@ corregir a mano.
 | Documentacion | Claude Code | Opus | Redactar Readme y Prompts, diagramas Mermaid |
 | Implementacion | Claude Code | Opus | Dominio y esquema, con tests antes que el codigo |
 | Pruebas | Claude Code | Opus | Tests de propiedad, oraculos independientes y mutantes |
-| Despliegue | — | — | Opcional segun las reglas del curso; sin decidir |
+| Despliegue | Claude Code + CLI de Railway | Opus | Servicio unico en Railway, base en Neon, verificado contra la URL publica |
 | Mantenimiento | — | — | Fuera del alcance del MVP |
 
 La Entrega 1 es documentacion, asi que ese trabajo cae en analisis, diseño y
 documentacion. La Entrega 2 agrega implementacion y pruebas, registradas en la
-Parte II de este documento.
+Parte II. La entrega final suma la API, el frontend, la ingesta y el despliegue,
+y esta en la Parte III.
 
 ### Contexto avanzado
 
@@ -388,3 +395,139 @@ una medida no son lo mismo.
 el que sostiene el metodo: el estado, los comandos, y sobre todo la lista de
 doce cosas que ya salieron mal. Sin el, cada sesion nueva vuelve a tropezar con
 el exit code de `--groups`.
+
+---
+
+# Parte III — Entrega final: de las piezas al producto
+
+Mismo criterio de registro. Lo que cambia en esta parte es que ya casi no hay
+prompts que registrar, y eso **es** el resultado: el trabajo de prompting se
+habia mudado, de a poco, a dos archivos que no se escriben cada vez.
+
+## Los prompts se terminaron de achicar hasta desaparecer
+
+En la Parte I los prompts tenian treinta lineas. En la Parte II, diez. En esta,
+los que empujaron el proyecto entero fueron estos, textuales:
+
+> `ING-5`
+
+> `Si, la pantalla`
+
+> `Si, la clave`
+
+No es que el trabajo se volviera trivial: ING-5 son 31 tests, 14 mutantes, un
+modulo de dominio nuevo, un endpoint, un repositorio y una pantalla. Lo que pasa
+es que **todo lo que antes viajaba en el prompt ya vivia en otro lado**:
+
+| Donde vive | Que lleva |
+|---|---|
+| `CLAUDE.md` | Las cuatro reglas que no se negocian, el metodo de tres veredictos, las convenciones, los comandos |
+| `HANDOFF.md` (no versionado) | El estado, donde retomar, las decisiones de cada sesion, y **quince cosas que ya salieron mal** |
+| `Readme.md` | Los tickets con su criterio de hecho, que es lo que define "terminado" |
+
+El prompt quedo reducido a **un identificador de ticket**. Esa es la forma final
+a la que llego este proyecto, y es la que yo me llevo: el prompt corto no es
+señal de confianza ciega, es señal de que el contexto esta escrito. Un prompt de
+una palabra sobre un proyecto sin `CLAUDE.md` no produce nada parecido.
+
+## Los prompts que si valieron, y por que
+
+Los que cambiaron el resultado en esta entrega **no fueron instrucciones: fueron
+objeciones**. Tres, y cada una atrapo algo que el ticket daba por bueno.
+
+**1. "No veo nada de eso en la interfaz."** ING-3 —la foto del ticket— estaba
+dado por hecho: endpoint, validacion por bytes, 422 antes de llamar al modelo,
+13 tests, 12 mutantes. Todo cierto, y todo **inalcanzable para una persona**: la
+unica forma de ejercitarlo era con `curl`. El ticket decia "extraccion desde
+imagen" y se habia cumplido al pie de la letra. La objecion obligo a separar dos
+cosas que yo habia dejado pegadas: **que el backend lo haga** y **que el producto
+lo ofrezca**. Lo segundo era la otra mitad de FE-5, y se construyo despues.
+
+Es el error mas caro de la entrega y el mas facil de repetir: un ticket de
+backend verde se **siente** como una funcion terminada.
+
+**2. "¿Sin clave de API no se puede demostrar?"** Al planificar ING-5 la opcion
+obvia era pedirle al modelo que sugiriera el reparto. La objecion —que el deploy
+no tenia clave— cambio el diseño: la sugerencia salio **determinista, leida del
+historial del grupo**. El motivo que quedo escrito en el Readme no es el de la
+objecion, y es mejor: una sugerencia de reparto tiene que poder **explicarse**
+—"lo repartiste asi en 3 gastos de nafta"— porque del otro lado hay gente
+dividiendo plata. Un "lo dice el modelo" no es una explicacion. La restriccion
+de infraestructura encontro una mejor decision de producto.
+
+**3. "Que el Readme diga solo lo que se puede demostrar."** De ahi salio la poda
+del Readme, y despues la regla que lo ordena todo: **en las secciones 1 a 4 va
+unicamente lo que funciona en el deploy**. Es incomoda —dejo la ingesta entera
+afuera durante seis dias, estando construida y testeada— y es exactamente por eso
+que sirve. Una documentacion que mezcla lo que anda con lo que anda "en local"
+obliga a quien corrige a adivinar cual es cual.
+
+El 9 de diciembre la clave entro en Railway, la extraccion se verifico contra la
+URL publicada, y la ingesta volvio a la seccion 4 por la misma regla que la habia
+sacado. Que la regla se pueda aplicar en los dos sentidos es lo que la hace una
+regla y no una excusa.
+
+## Que se construyo en esta parte
+
+| Bloque | Que entro |
+|---|---|
+| API | Autenticacion por tokens, grupos y membresias, gastos con los tres modos, pagos, el cierre de extremo a extremo, autorizacion por pertenencia (404 y no 403) |
+| Frontend | Las siete pantallas, de FE-1 a FE-9: sesion, grupos, grupo con saldos, alta de gasto, borrador, cierre, integrantes |
+| Ingesta | ING-1 a ING-7: esquema Zod, texto, imagen, confianza determinista, sugerencia por historial, degradacion con siete motivos, filtro de datos sensibles |
+| Calidad | Playwright de punta a punta, axe-core AA en las 7 pantallas a 1280 y 320 px, CI en GitHub Actions |
+| Despliegue | Servicio unico en Railway (Vite compila dentro de `backend/public`), base en Neon, semilla reproducible y credenciales publicadas |
+| Estilos | Una hoja de CSS plano, sin Tailwind, con el motivo escrito en su cabecera |
+
+Al cierre: **298 tests de dominio, 51 de esquema, 123 funcionales, 160 de
+frontend y 24 de navegador**, todos en verde, y el CI pasando en cada commit.
+
+## Lo que aprendi de este ciclo
+
+**El criterio de hecho de un ticket puede cumplirse entero y no entregar nada.**
+Es la leccion de ING-3 y la unica que me cambio la forma de escribir tickets. Un
+criterio redactado desde el backend —"el endpoint devuelve un borrador"— se
+verifica con un test y se siente terminado. El criterio que no miente empieza
+donde esta la persona: *"alguien que saco una foto puede cargarla sin escribir
+una sola linea de comando"*. Los tickets de FE-5 e ING-5 ya se escribieron asi, y
+los dos terminaron con pantalla.
+
+**Un chequeo que no distingue "esta mal" de "no pude mirar" miente en verde.**
+Venia de la Parte II con los mutantes; en esta aparecio tres veces mas y nunca
+igual. El CI del frontend salio **rojo con los veinte tests en verde**, porque
+GitHub Actions colorea la salida y el envoltorio buscaba el resumen sin quitar
+los escapes ANSI: la medicion fallo, no el codigo. Un `bash` invocado desde
+Python resolvio al de WSL y no corrio nada, y el tercer veredicto fue lo unico
+que evito contar seis mutantes como muertos. Y el envoltorio del E2E, que sabe
+decir "no pude mirar" cuando falta el bundle, el servidor o el navegador, dijo
+**"falla algo en el navegador"** cuando lo que faltaba era la base de datos. Esa
+sigue siendo una grieta conocida y esta anotada.
+
+La forma de la falla es siempre la misma y por eso vale la pena nombrarla: **la
+herramienta que mide se rompe de un modo que se lee como un resultado del
+producto.**
+
+**Medir antes de arreglar sigue dando vuelta la conclusion.** En ING-5
+sobrevivieron tres mutantes. La lectura facil era "faltan tests". Medidos: dos
+estaban **muertos de nacimiento** —los datos del test no incluian un gasto
+anulado ni una parte en cero, asi que el mutante nunca llegaba a disparar— y el
+tercero, el que saca el filtro `WHERE group_id`, sobrevivia porque el controlador
+filtra despues por integrantes activos y **lo tapa**. Ese es un hallazgo de
+diseño, no un hueco: el filtro es redundante para la correccion observable y no
+lo es para el costo de la consulta. Los tres se mataron en el nivel que
+corresponde —el repositorio—, no inflando los tests de arriba.
+
+**Lo que no se puede mostrar funcionando, en la practica no existe.** Es la
+regla del Readme, pero la aprendi en el despliegue: la aplicacion estuvo
+devolviendo **502 con el proceso sano**, solo porque el dominio apuntaba a un
+puerto distinto del que inyecta la plataforma. Los tests no podian verlo, el log
+decia que el servidor habia arrancado bien, y el 502 lo devolvia el enrutador.
+Nada de lo que yo medi antes del deploy habria encontrado eso.
+
+Y su reverso, que es la unica cosa que sigue sin estar medida en este proyecto:
+**no se si el `preDeployCommand` corre de verdad**. Railway confirma que leyo la
+configuracion, pero la salida de `migration:run` no aparece en ningun log. Hoy no
+tiene consecuencia porque las migraciones se corrieron a mano antes del primer
+deploy. La proxima vez que se agregue una, hay que mirar si la fila aparece en
+`adonis_schema` — porque si el paso previo no corre, **el esquema queda viejo y
+la aplicacion arranca igual**, que es la forma mas silenciosa de romperse que
+encontre en toda la entrega.
